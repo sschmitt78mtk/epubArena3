@@ -3,10 +3,8 @@ from typing import Any
 import pickle
 import os
 from pathlib import Path
-#import json
 import html
-import base64 # Für Einbettung von Image
-#from bs4 import BeautifulSoup
+import base64  # for embedding images
 import ebooklib
 from ebooklib import epub
 from errorLog import log
@@ -21,12 +19,12 @@ class Chunk:
         self.chapter_id = chapter_id
         self.chunk_id = chunk_id
         self.content = content
-        self.chunktype = chunktype # text, image, heading, table, raw 
+        self.chunktype = chunktype  # text, image, heading, table, raw
         self.headinglevel = ''
         self.imagedata = ''
         self.metadata: list[dict[str, Any]] = []
     
-    def htmlp(self) -> str: # für epubPublication
+    def htmlp(self) -> str:  # for epub publication
         if self.chunktype == 'table' or self.chunktype == 'pre':
             return self.content
         htmlsafecontent = htmlsafe(self.content)
@@ -55,8 +53,6 @@ class Translation:
         self.chunks : list[Chunk] = [] 
         self.number_of_chunks = 99999
         self.finished = False
-        #self.chunkTypeNoTranslate = ['heading','table']
-        #self.chunkTypeNoProcess = ['image','heading','table']
         self.chunk_type_no_translate = ['table']
         self.chunk_type_no_process = ['image','table']
         self.author = ''
@@ -97,9 +93,6 @@ class Mainstore:
     def __init__(self, source_epub_filename: str):
         self.source_epub_filename = source_epub_filename
         self.pkl_filename = source_epub_filename + '.pkl'
-        # self.author = ''
-        # self.title = ''
-        # self.language = ''
         self.source : Translation = Translation('Original')
         self.translations : list[Translation] = []
         self.finished = False
@@ -113,7 +106,7 @@ class Mainstore:
             
     def getTranslationByModelName(self, modelname: str) -> Translation:
         '''
-        Wenn es noch keine Übersetzung mit dem Namen gibt, wird eine erstellt
+        Create a translation if none exists with the given model name.
         '''
         for t in self.translations:
             if t.modelname == modelname: 
@@ -127,7 +120,7 @@ class Mainstore:
     
     def getmultipleTranslationsByModelNames(self, modelnames: str) -> list[Translation]:
         '''
-        mehrere modelnames (Semikolon als Trennzeichen) gibt eine Liste 
+        Return a list of translations for multiple model names separated by semicolons.
         '''
         translationNames = [item.strip() for item in modelnames.split(';')]
         translations: list[Translation] = []
@@ -191,7 +184,7 @@ class Publication: # pylint: disable=unused-variable
         for chunk_item in translation_project.chunks:
             log.print(f'genHTML: {chunk_item.chunk_id}/{translation_project.number_of_chunks} {chunk_item.source_chaptername}')
             if chunk_item.chunktype == 'image':
-                if link_to_pictures: # epubPublishing
+                if link_to_pictures:  # for epub publishing
                     html_str += f'<figure class="mediaobject"><img src="{chunk_item.content.replace("../","")}" /></figure>'
                 else:
                     mime, base64_string = getbase64image(self.source_epub_filename,chunk_item.content)
@@ -249,11 +242,11 @@ class Publication: # pylint: disable=unused-variable
             elif chunk_item.chunktype == 'table':
                 html_str += f'<tr class="etable"><th colspan="{numcolumns}"><pre>{chunk_item.content}</pre></th></tr>\n'
             else:
-                # spalte 1 source, spalte 2 translation
+                # column 1 source, column 2 translation
                 content_source = htmlsafecontent
                 if config.cfg.use_markdown: content_source = markdown.markdown(content_source)
                 html_str += f'<tr><td class="translation">{content_source}<br><cs class="chunkid">{chunk_item.chunk_id}</cs></td>'
-                for tproject in translation_projects[1:]:# erstes überspringen 
+                for tproject in translation_projects[1:]:  # skip first (source)
                     content2 = htmlsafe(self._content_by_chunk_id(chunk_item.chunk_id,tproject))
                     if config.cfg.use_markdown: content2 = markdown.markdown(content2)
                     # print(content2)
@@ -261,7 +254,7 @@ class Publication: # pylint: disable=unused-variable
                 html_str += '</tr>\n'  
     
         html_str += '<td class="translation">' + translation_projects[0].info().replace("\n","<br>")+ '</td>'
-        for tproject in translation_projects[1:]: # erstes überspringen
+        for tproject in translation_projects[1:]:  # skip first (source)
             html_str += '<td class="translation">' + tproject.info().replace("\n","<br>")+ '</td>'
         html_str += '</tr>\n'  
         html_str += '</tbody></table><br></div>\n</body>\n</html>'
@@ -330,15 +323,14 @@ class Publication: # pylint: disable=unused-variable
             book.add_author(f'{translation_obj.author} ({translation_obj.modelname})')
             all_chapters = []
             chapter_name_last_used = translation_obj.chunks[0].source_chaptername
-            chapter_title = self.source_epub_filename # workaround chunk0 hat keine titel
-            #if not chapter_title: chapter_title = f'{chapter_name_last_used} - ID{translation_obj.chunks[0].chunk_id}'
+            chapter_title = self.source_epub_filename  # workaround: chunk 0 has no title
             all_chapters.append(epub.EpubHtml(title=chapter_title, file_name=f'ID{translation_obj.chunks[0].chunk_id}.xhtml', lang="de"))
             chapter_text = ''
             chunk_item: Chunk
             for chunk_item in translation_obj.chunks:
-                if chapter_name_last_used != chunk_item.source_chaptername: # neues Kapitel -> neues Kapitel beginnen
+                if chapter_name_last_used != chunk_item.source_chaptername:  # new chapter -> start new chapter
                     chapter_name_last_used = chunk_item.source_chaptername
-                    chapter_title = None # chunk_item.metadata[0]['chaptertitle']
+                    chapter_title = None  # chunk_item.metadata[0]['chaptertitle']
                     if not chapter_title: chapter_title = f'{chapter_name_last_used} - ID{translation_obj.chunks[0].chunk_id}'
                     all_chapters.append(epub.EpubHtml(title=f'{chapter_name_last_used} - ID{chunk_item.chunk_id}', file_name=f'ID{chunk_item.chunk_id}.xhtml', lang="de"))
                 if all_chapters[-1].content:
@@ -354,12 +346,12 @@ class Publication: # pylint: disable=unused-variable
             booksource = epub.read_epub(str(config.PATH_INP / self.source_epub_filename))
             epubimages = list(booksource.get_items_of_type(ebooklib.ITEM_IMAGE)) + list(booksource.get_items_of_type(ebooklib.ITEM_COVER))
             for image in epubimages:
-                image.file_name = 'images/' + os.path.basename(image.file_name) # Pfadnamen standardisieren
+                image.file_name = 'images/' + os.path.basename(image.file_name)  # standardize path
                 book.add_item(image)
             
-            book.toc = all_chapters # Inhaltsverzeichnis
-            book.spine = ["nav"] + all_chapters # Spine (Lesereihenfolge festlegen)
-            book.add_item(epub.EpubNcx()) # Standard-Navigationsdatei hinzufügen
+            book.toc = all_chapters  # table of contents
+            book.spine = ["nav"] + all_chapters  # spine (reading order)
+            book.add_item(epub.EpubNcx())  # add standard navigation file
             book.add_item(epub.EpubNav())
 
             try:
@@ -379,12 +371,11 @@ def getbase64image(epubfilename, imagefilename) -> tuple[str | None, str | None]
         for image in epubimages:
             if image.get_name() == imagefilename:
                 image_data = image.content  # Binärdaten des Bildes
-                image64data = base64.b64encode(image_data).decode("utf-8")  # Base64 umwandeln
+                image64data = base64.b64encode(image_data).decode("utf-8")  # convert to base64
                 ext = image.file_name.split(".")[-1]
-                mime_type = f"image/{'jpeg' if ext == 'jpg' else ext}"  # "jpg" → "jpeg" für HTML
+                mime_type = f"image/{'jpeg' if ext == 'jpg' else ext}"  # "jpg" → "jpeg" for HTML
                 return mime_type, image64data
-        # nicht gefunden? dann Suche ohne Pfad versuchen
-        # log.print(f'nicht auf Anhieb in epub gefunden: "{imagefilename}"')
+        # not found? try searching without path
         imagefilename_wo_path = os.path.basename(imagefilename)
         for image in epubimages:
             if os.path.basename(image.file_name) == imagefilename_wo_path:
@@ -400,6 +391,6 @@ def getbase64image(epubfilename, imagefilename) -> tuple[str | None, str | None]
 
 def htmlsafe(inputstr: str) -> str:
     outputstr = inputstr.replace("```", "'''")
-    outputstr = outputstr.replace(' ',' ') # non breaking spaces ersetzen
+    outputstr = outputstr.replace(' ',' ')  # replace non-breaking spaces
     outputstr = html.escape(outputstr)
     return outputstr

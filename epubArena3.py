@@ -1,19 +1,3 @@
-# python 3.12
-# pip install ebooklib beautifulsoup4 markdown markdownify openai uvicorn fastapi Jinja2 python-multipart
-# optional für directLLM: pip install llama-cpp-python
-
-# 1. Environment erstellen
-#python3 -m venv venv_ubuntu
-
-# 2. Aktivieren
-#source venv_ubuntu/bin/activate
-
-#import argparse
-#import re
-
-#from datetime import datetime
-
-#import sys # exit
 import os
 import glob
 import config
@@ -25,18 +9,18 @@ from errorLog import log
 
 def main(ePubFilename: str) -> None:
     config.app_running = True
-    ePubFilename = os.path.basename(ePubFilename) # Pfad ignorieren
+    ePubFilename = os.path.basename(ePubFilename)
     log.setFilename(str(config.PATH_LOG / (ePubFilename + '.log')),"errors.log")
     log.printlog(f'Programm gestartet - {ePubFilename}')
     estore = loadstore(ePubFilename)
     estore.info()
     
-    if not estore.source.finished or config.cfg.reload_epub: # epub einlesen, wenn noch nicht beendet
+    if not estore.source.finished or config.cfg.reload_epub:  # read epub if not already finished
         if config.cfg.reload_epub: estore.source.chunks.clear()
         eextractor = Extractor(ePubFilename)
-        echunker = Chunker(config.cfg.chunker_maxp,config.cfg.chunker_maxwords) # 20paragraphs, 350 Wörter
+        echunker = Chunker(config.cfg.chunker_maxp,config.cfg.chunker_maxwords)
         log.printlog(f'echunker: maxp {config.cfg.chunker_maxp} | maxwords {config.cfg.chunker_maxwords}')
-        ecleaner = Cleaner(True) # Leerzeilen entfernen
+        ecleaner = Cleaner(True)
         eextractor.extract_chapters()
         for extractedchapter in eextractor.chapterhtmlpkg:
             log.printlog(f'ID: {extractedchapter.chapter_id} Chapter: {extractedchapter.source_chaptername}')
@@ -61,26 +45,26 @@ def main(ePubFilename: str) -> None:
         Step2TName = config.cfg.modelname + '-' + str(config.cfg.prompt2.PromptID)
     
     if not config.cfg.publish_only:
-        if config.cfg.prompt1 and config.cfg.prompt1.PromptID != 0: # Summary durchführen
-            Step1T = estore.getTranslationByModelName(Step1TName) # erstellen
+        if config.cfg.prompt1 and config.cfg.prompt1.PromptID != 0:
+            Step1T = estore.getTranslationByModelName(Step1TName)
             Step1T.set_metadata(estore.source.title,estore.source.author,estore.source.language)
             Step1T_processor = Processor(estore.source,Step1T,estore,Step1TName,config.cfg.prompt1)
             Step1T_processor.overwrite = config.cfg.force_redo
             Step1T_processor.do(config.cfg.ce_start,config.cfg.ce_stop)
-        if config.cfg.prompt2 and config.cfg.prompt2.PromptID != 0: # Übersetzung
-            Step2T = estore.getTranslationByModelName(Step2TName) # erstellen
+        if config.cfg.prompt2 and config.cfg.prompt2.PromptID != 0:
+            Step2T = estore.getTranslationByModelName(Step2TName)
             Step2T.set_metadata(estore.source.title,estore.source.author,'de-de')
             
-            if config.cfg.source4prompt2 == '': # 1. normale Übersetzung aus Step1, wenn es kein source4prompt2 gibt
-                if config.cfg.prompt1.PromptID != 0: # 1. normale Übersetzung aus Quelle, wenn es kein source4prompt2 gibt
-                    source4step2 = estore.getTranslationByModelName(Step1TName) # Step1 als Quelle nehmen
+            if config.cfg.source4prompt2 == '':  # normal translation from Step1 if no source4prompt2 set
+                if config.cfg.prompt1.PromptID != 0:
+                    source4step2 = estore.getTranslationByModelName(Step1TName)
                 else:
-                    source4step2 = estore.source # Source als Quelle nehmen
+                    source4step2 = estore.source
                 Step2T_processor = Processor(source4step2,Step2T,estore,Step2TName,config.cfg.prompt2)
-            elif ';' not in config.cfg.source4prompt2: # angegebene Übersetzung als Quelle nehmen
+            elif ';' not in config.cfg.source4prompt2:  # use specified translation as source
                 source4step2 = estore.getTranslationByModelName(config.cfg.source4prompt2)
                 Step2T_processor = Processor(source4step2,Step2T,estore,Step2TName,config.cfg.prompt2)
-            else: # nicht leer + Semikolon im Namen -> mehrer Source-Models
+            else:  # multi-source processing
                 multiplesource4step2 = estore.getmultipleTranslationsByModelNames(config.cfg.source4prompt2)
                 Step2T_processor = ProcessorMultiSource(estore.source, multiplesource4step2,Step2T,estore,Step2TName,config.cfg.prompt2)
                 
@@ -90,12 +74,12 @@ def main(ePubFilename: str) -> None:
 
     estore.removeEmptyTranslations()
     
-    # Work und Publish
+    # Work and publish
     publishHTML = Publication(estore)
     publishHTML.html_filename = ePubFilename + '_SBS.html'
     publishHTML.genHTML_SideBySide([estore.source] + estore.translations,'templates/defaultsbs.css',config.cfg.ce_start,config.cfg.ce_stop)
     try:
-        publishHTML.genEPUB(estore.getTranslationByModelName(Step2TName)) # die letzte Übersetzung/Summary publizieren
+        publishHTML.genEPUB(estore.getTranslationByModelName(Step2TName))  # publish the last translation/summary
     except Exception as e:
         log.error(f'genEPUB konnte nicht gespeichert werden: {ePubFilename}, {str(e)}')
     if config.cfg.publish_markdown:
@@ -114,7 +98,7 @@ def main(ePubFilename: str) -> None:
     log.saveFile()
     log.errorcount = 0
     config.app_running = False
-    config.continue_process = True # für nächste Verarbeitung freigeben
+    config.continue_process = True  # enable for next processing run
 
 def run() -> None:
     if config.cfg.batch_jobs:

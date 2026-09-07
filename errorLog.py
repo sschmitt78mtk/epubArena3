@@ -1,7 +1,5 @@
 from datetime import datetime
 from pathlib import Path
-#import tkinter
-#from tkinter import messagebox 
 
 class Logfiles:
     def __init__(self):
@@ -88,9 +86,3 @@ class Logfiles:
 
 
 log = Logfiles() # pylint: disable=unused-variable
-
-# def MsgBox(Message:str): 
-#     rootWarning = tkinter.Tk()
-#     rootWarning.withdraw() # Msgbox main window verstecken
-#     messagebox.showwarning("Warnung", Message) 
-#     rootWarning.destroy()

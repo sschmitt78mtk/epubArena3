@@ -1,6 +1,4 @@
-#from typing import Union, Any
 from __future__ import annotations # pylint: disable=unused-variable
-#import re
 import copy
 import asyncio
 from typing import List, Tuple
@@ -16,27 +14,27 @@ class Processor:
                  translationmodelname: str, prompt: Promptset):
         self.sourcetranslation: Translation = sourcetranslation
         self.processedTranslation = processedTranslation
-        self.processedTranslation.modelname = translationmodelname # + str(prompt.PromptID)
+        self.processedTranslation.modelname = translationmodelname
         self.processedTranslation.promptset = prompt
-        self.mainstore4save = mainstore4save # ermöglicht dem processor den mainstore zu speichern.
+        self.mainstore4save = mainstore4save
         self.overwrite = False
         self.finished = False
         self.prompt = prompt
         self.aborted = False
         self.autosave = config.cfg.processor_autosave
-        self.autosaveInterval = config.cfg.processor_autosave_interval# alle 10 chunks speichern
+        self.autosaveInterval = config.cfg.processor_autosave_interval
     
     async def _do_async_impl(self, start_at_chunkID=0, stop_at_chunkID=None) -> None:
         """Async implementation with parallel processing"""
         log.printlog(f'processing {self.processedTranslation.modelname}')
-        if not self.prompt:  # Ohne Prompt nur kopieren
+        if not self.prompt:
             log.error('process None-Type Prompt? - skip)')
             return
         
         # Create LLM caller
         maxNewtoken = self.prompt.maxNewToken
         if self.prompt.allowLongAnswer:
-            maxNewtoken *= 3  # Wenn nur Übersetzung -> lange Texte erlauben
+            maxNewtoken *= 3 # allow long texts for translation only
         llm = Llmcaller(config.cfg.current_open_api_modelname,
                        config.cfg.current_openai_api_base,
                        config.cfg.current_openai_api_key,
@@ -61,7 +59,7 @@ class Processor:
                 continue
             
             if not nextprocessedchunk:
-                nextprocessedchunk = copy.deepcopy(chunkitem)  # !Deepcopy
+                nextprocessedchunk = copy.deepcopy(chunkitem)
                 if chunkitem.chunktype in self.sourcetranslation.chunk_type_no_process:
                     self.processedTranslation.chunks.append(nextprocessedchunk)
             
@@ -80,7 +78,6 @@ class Processor:
                                 f'{chunkitem.source_chaptername} ({chunkitem.chunktype})')
                     
                     if chunkitem.chunktype == 'heading' and config.cfg.translate_heading:
-                        # abweichender Systemprompt für Überschriften nötig?
                         headingwordcount = chunkitem.content.count(' ') + 1  # minimum 1 Word
                         maxtokenheading = headingwordcount * 4  # translation of heading is max. 3x wordcount
                         nextcontent = await llm.request_async(
@@ -145,7 +142,7 @@ class Processor:
                 break
         
         # Final processing
-        self.processedTranslation.chunks.sort()  # neu sortieren, fall neue Übersetzungen hinzugekommen sind
+        self.processedTranslation.chunks.sort()  # re-sort in case new translations were added
         if not self.aborted:
             self.finished = True
         
@@ -164,10 +161,8 @@ class Processor:
         asyncio.run(self._do_async_impl(start_at_chunkID, stop_at_chunkID))
     
     def _inputtext_safe(self,inputtext: str) -> str:
-        inputtext_safe = inputtext.replace("<|", "< |").replace("|>", "| >") # verhindert interpreation von 
+        inputtext_safe = inputtext.replace("<|", "< |").replace("|>", "| >") # prevents interpretation of 
         # <|im_start|>user and <|im_end|>, tags
-        # requesttext = self.prompt.prePrompt + inputtext_safe + self.prompt.postPrompt
-        # preprompt und Postpromt jetzt im call
         return inputtext_safe
 
 
@@ -184,8 +179,7 @@ class ProcessorMultiSource(Processor): # pylint: disable=unused-variable
     async def _do_async_impl(self, start_at_chunkID=0, stop_at_chunkID=None) -> None:
         """Async implementation for multi-source processing with parallel processing"""
         log.printlog(f'processing (multipleSources: {self.sourcecount}): {self.sourcemodelnames}')
-        # TBD: Vergleichsprozessor
-        if not self.prompt:  # Ohne Prompt nur kopieren
+        if not self.prompt:
             log.error('process None-Type Prompt? - skip)')
             return
         
@@ -214,7 +208,7 @@ class ProcessorMultiSource(Processor): # pylint: disable=unused-variable
                 continue
             
             if not nextprocessedchunk:
-                nextprocessedchunk = copy.deepcopy(chunkitem)  # !Deepcopy
+                nextprocessedchunk = copy.deepcopy(chunkitem)
                 if chunkitem.chunktype not in self.sourcetranslations[0].chunk_type_no_process:
                     # defer append until processed to avoid placeholders on abort
                     pass
@@ -281,7 +275,7 @@ class ProcessorMultiSource(Processor): # pylint: disable=unused-variable
                     autosaveno = 0
         
         # Final processing
-        self.processedTranslation.chunks.sort()  # neu sortieren, fall neue Übersetzungen hinzugekommen sind
+        self.processedTranslation.chunks.sort()  # re-sort in case new translations were added
         if not self.aborted:
             self.finished = True
         
@@ -305,5 +299,4 @@ class ProcessorMultiSource(Processor): # pylint: disable=unused-variable
             if chunkitem.chunk_id == chID:
                 return chunkitem
         return None
-        
-        
+

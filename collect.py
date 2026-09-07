@@ -1,16 +1,12 @@
 import re
 import os
-#import html
 import ebooklib
 from ebooklib import epub
 from bs4 import BeautifulSoup, Tag
 from markdownify import markdownify as md
-#import store
 from store import Chunk
 from errorLog import log
 import config
-
-debugmode = True
 
 class Extractor: # pylint: disable=unused-variable
     def __init__(self, source_epubFilename: str):
@@ -44,7 +40,6 @@ class Extractor: # pylint: disable=unused-variable
             self.chapterhtmlpkg.append(Chunk(source_chaptername, 0, 'raw', chapterhtml))
             self.chapterhtmlpkg[-1].chapter_id = bookchapter_id
             self.chapterhtmlpkg[-1].metadata.append({'chaptertitle': chaptertitle})
-            if debugmode: log.printlog(source_chaptername)
         self.finished = True
     
     def _chapter2html(self, epubchapter) -> str:
@@ -52,9 +47,9 @@ class Extractor: # pylint: disable=unused-variable
         return str(soup)
     
     def _chapter2title(self, epubchapter) -> str:
-        ''' Die ersten beiden h1 Titel als Überschrift verwenden'''
+        '''Use the first two h1 headings as chapter title'''
         soup = BeautifulSoup(epubchapter.get_body_content(), 'html.parser')
-        headings = [h1.get_text(strip=True) for h1 in soup.find_all("h1", limit = 2)] #
+        headings = [h1.get_text(strip=True) for h1 in soup.find_all("h1", limit = 2)]
         headings_str = " - ".join(headings) if headings else epubchapter.get_name()
         log.printlog(f'<h1>: {headings_str}')
         return str(headings_str)
@@ -77,13 +72,12 @@ class Chunker: # pylint: disable=unused-variable
     def __init__(self, maxps: int, maxwords: int, minwords = 50):
         self.maxps = maxps
         self.maxwords = maxwords
-        self.minwords = minwords # maxps werden ignoriert, wenn minwords nicht erreicht wurde.
+        self.minwords = minwords  # maxps is ignored if minwords was not reached
         self.currentChunkID = 0
 
     def chunkit(self, inputchunks: list[Chunk]) -> list[Chunk]:
         outputchunks : list[Chunk] = []
         if len(inputchunks) > 0:
-            #if debugmode: log.printlog(str(inputchunks))
             paracount = 0
             chunktext = ''
             sourcecode_text = ''
@@ -108,7 +102,7 @@ class Chunker: # pylint: disable=unused-variable
                     re.DOTALL | re.IGNORECASE
                 )
                 for match in tag_regex.finditer(chunkitem.content):
-                    # Akkumulatoren ausgeben, wenn der aktuelle Match nicht derselbe Typ ist
+                    # flush accumulators when current match is of a different type
                     if not match.group('heading') and heading_text != '':
                         outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'heading', heading_text, last_chapter_id))
                         outputchunks[-1].headinglevel = current_heading_level
@@ -120,7 +114,7 @@ class Chunker: # pylint: disable=unused-variable
                         self.currentChunkID += 1
                         sourcecode_text = ''
                     if match.group('table'):
-                        if chunktext != '': # chunkitem beenden, bisher gesammelten Text packen
+                        if chunktext != '':  # flush accumulated text into a chunk
                             outputchunks.append(Chunk(last_source_chaptername,self.currentChunkID,'text',chunktext,last_chapter_id))
                             self.currentChunkID +=1
                             chunktext = ''
@@ -128,7 +122,7 @@ class Chunker: # pylint: disable=unused-variable
                         outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'table', match.group('table'), last_chapter_id))
                         self.currentChunkID += 1
                     elif match.group('pre'):
-                        if chunktext != '': # chunkitem beenden, bisher gesammelten Text packen
+                        if chunktext != '':  # flush accumulated text into a chunk
                             outputchunks.append(Chunk(last_source_chaptername,self.currentChunkID,'text',chunktext,last_chapter_id))
                             self.currentChunkID +=1
                             chunktext = ''
@@ -136,7 +130,7 @@ class Chunker: # pylint: disable=unused-variable
                         outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'table', match.group('pre'), last_chapter_id))
                         self.currentChunkID += 1
                     elif match.group('img'):
-                        if chunktext != '': # chunkitem beenden, bisher gesammelten Text packen
+                        if chunktext != '':  # flush accumulated text into a chunk
                             outputchunks.append(Chunk(last_source_chaptername,self.currentChunkID,'text',chunktext,last_chapter_id))
                             self.currentChunkID +=1
                             chunktext = ''
@@ -144,11 +138,11 @@ class Chunker: # pylint: disable=unused-variable
                         src_match = re.search(r'''src=['"]([^'"]+)['"]''', match.group('img'))
                         if src_match:
                             src = src_match.group(1)
-                            imagefilename = 'images/' + os.path.basename(str(src)) # Pfadnamen standardisieren
+                            imagefilename = 'images/' + os.path.basename(str(src))  # standardize path
                             outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'image', imagefilename, last_chapter_id))
                             self.currentChunkID += 1
                     elif match.group('heading'):
-                        if chunktext != '': # chunkitem beenden, bisher gesammelten Text packen
+                        if chunktext != '':  # flush accumulated text into a chunk
                             outputchunks.append(Chunk(last_source_chaptername,self.currentChunkID,'text',chunktext,last_chapter_id))
                             self.currentChunkID +=1
                             chunktext = ''
@@ -158,9 +152,9 @@ class Chunker: # pylint: disable=unused-variable
                         heading_level_match = re.match(r'<(h[1-6])', heading_html, re.IGNORECASE)
                         heading_level = heading_level_match.group(1) if heading_level_match else None
                         text = re.sub(r'<.*?>', '', heading_html).strip()
-                        # Aufeinanderfolgende Überschriften gleicher Ebene sammeln
+                        # collect consecutive headings of the same level
                         if current_heading_level is not None and heading_level != current_heading_level:
-                            # Überschriftsebene hat sich geändert -> bisherige Überschriften ausgeben
+                            # heading level changed -> flush accumulated headings
                             outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'heading', heading_text, last_chapter_id))
                             outputchunks[-1].headinglevel = current_heading_level
                             self.currentChunkID += 1
@@ -170,12 +164,12 @@ class Chunker: # pylint: disable=unused-variable
                         heading_text += text
                         current_heading_level = heading_level
                     elif match.group('sourcecode'):
-                        if chunktext != '': # chunkitem beenden, bisher gesammelten Text packen
+                        if chunktext != '':  # flush accumulated text into a chunk
                             outputchunks.append(Chunk(last_source_chaptername,self.currentChunkID,'text',chunktext,last_chapter_id))
                             self.currentChunkID +=1
                             chunktext = ''
                             paracount = 0
-                        # Aufeinanderfolgende source-code-Absätze sammeln
+                        # collect consecutive source-code paragraphs
                         if sourcecode_text != '':
                             sourcecode_text += '\n'
                         sourcecode_text += match.group('sourcecode')
@@ -212,7 +206,7 @@ class Chunker: # pylint: disable=unused-variable
                         chunktext += '\n' + text
                         paracount +=1                        
                         
-                # Restlichen source-code-Block und Überschriften ausgeben
+                # flush remaining source-code blocks and headings
                 if sourcecode_text != '':
                     outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'table', sourcecode_text, last_chapter_id))
                     self.currentChunkID += 1
@@ -225,7 +219,7 @@ class Chunker: # pylint: disable=unused-variable
                     current_heading_level = None
                 last_source_chaptername = chunkitem.source_chaptername
                 last_chapter_id = chunkitem.chapter_id    
-            if chunktext != '': # letztes <p> im Kapitel aufnehmen
+            if chunktext != '':  # capture last paragraph in chapter
                 outputchunks.append(Chunk(chunkitem.source_chaptername,self.currentChunkID,'text',chunktext,chunkitem.chapter_id)) 
                 self.currentChunkID +=1
                 paracount = 0
@@ -234,19 +228,18 @@ class Chunker: # pylint: disable=unused-variable
             log.printlog(f'id: {chunkitem.chapter_id}, {chunkitem.source_chaptername}, {chunkitem.chunk_id}, {chunkitem.chunktype}, (wordcount: {chunkitem.content.count(" ")})')
         return outputchunks
     
-# currently not used, but maybe later again
 def splitpara(fullchunktext: str, maxwords: int) -> list[str]:
     """
-    Teilt einen Absatz in Chunks auf, deren Wortanzahl maxwords gerade überschreitet.
-    
+    Split a paragraph into chunks whose word count just exceeds maxwords.
+
     Args:
-        fullchunktext: Der komplette Absatz als String
-        maxwords: Maximale Wortanzahl pro Chunk
-    
+        fullchunktext: The complete paragraph as a string
+        maxwords: Maximum word count per chunk
+
     Returns:
-        Liste von Chunks, die jeweils mehrere Sätze enthalten
+        List of chunks, each containing several sentences
     """
-    # Sätze mit Regex erkennen
+    # detect sentences with regex
     sentences = re.split(r'(?<!\w\.\w.)(?<![A-Z][a-z]\.)(?<=\.|\?|\!)\s', fullchunktext)
     
     chunks = []
@@ -258,11 +251,11 @@ def splitpara(fullchunktext: str, maxwords: int) -> list[str]:
         if not sentence:
             continue
             
-        sentence_wordcount = sentence.count(' ') + 1  # Wörter zählen (Leerzeichen + 1)
+        sentence_wordcount = sentence.count(' ') + 1  # count words (spaces + 1)
         
-        # Wenn der Satz alleine schon zu groß wäre, füge ihn einzeln hinzu
+        # if the sentence alone would exceed the limit, add it separately
         if sentence_wordcount > maxwords:
-            # Vorherigen Chunk speichern falls vorhanden
+            # store previous chunk if present
             if current_chunk:
                 chunks.append(current_chunk)
                 current_chunk = ""
@@ -271,7 +264,7 @@ def splitpara(fullchunktext: str, maxwords: int) -> list[str]:
             chunks.append(sentence)
             continue
         
-        # Prüfen ob der Satz zum aktuellen Chunk hinzugefügt werden kann
+        # check if the sentence fits into the current chunk
         if current_wordcount + sentence_wordcount <= maxwords:
             if current_chunk:
                 current_chunk += " " + sentence
@@ -279,15 +272,15 @@ def splitpara(fullchunktext: str, maxwords: int) -> list[str]:
                 current_chunk = sentence
             current_wordcount += sentence_wordcount
         else:
-            # maxwords würde überschritten - aktuellen Chunk speichern
+            # maxwords would be exceeded - store current chunk
             if current_chunk:
                 chunks.append(current_chunk)
             
-            # Neuen Chunk mit aktuellem Satz starten
+            # start new chunk with current sentence
             current_chunk = sentence
             current_wordcount = sentence_wordcount
     
-    # Restlichen Chunk speichern falls vorhanden
+    # store remaining chunk if present
     if current_chunk:
         chunks.append(current_chunk)
     
