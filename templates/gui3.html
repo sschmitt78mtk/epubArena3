@@ -241,6 +241,10 @@
                     <input type="checkbox" name="use_markdown" id="use_markdown" {% if use_markdown %}checked{% endif %}>
                     <label for="use_markdown">use_markdown</label>
                 </div>
+                <div class="form-row align-left">
+                    <input type="checkbox" name="translate_tables" id="translate_tables" {% if translate_tables %}checked{% endif %}>
+                    <label for="translate_tables">translate_tables</label>
+                </div>
                 <div class="form-row">
                     <label for="chunker_maxp" class="description">chunker_maxp</label>
                     <input type="number" class="numberinput" name="chunker_maxp" id="chunker_maxp" value="{{ chunker_maxp }}" min="1">

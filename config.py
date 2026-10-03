@@ -87,6 +87,7 @@ class Configuration:
         self.publish_only = False
         self.publish_markdown = True
         self.use_markdown = True
+        self.translate_tables = False
         self.translate_heading = True
         self.ce_start = 0
         self.ce_stop = 0

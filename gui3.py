@@ -189,6 +189,7 @@ async def index_post(
     publish_only: Optional[str] = Form(None),
     publish_markdown: Optional[str] = Form(None),
     use_markdown: Optional[str] = Form(None),
+    translate_tables: Optional[str] = Form(None),
     processor_autosave: Optional[str] = Form(None),
     chunker_maxp: Optional[str] = Form(None),
     chunker_maxwords: Optional[str] = Form(None),
@@ -227,6 +228,7 @@ async def index_post(
             config.cfg.__dict__['publish_only'] = publish_only == "on"
             config.cfg.__dict__['publish_markdown'] = publish_markdown == "on"
             config.cfg.__dict__['use_markdown'] = use_markdown == "on"
+            config.cfg.__dict__['translate_tables'] = translate_tables == "on"
             config.cfg.__dict__['processor_autosave'] = processor_autosave == "on"
             
             if chunker_maxp:

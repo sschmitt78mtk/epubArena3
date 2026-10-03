@@ -90,7 +90,10 @@ Flask implementation lives on the `synchronous` branch for reference/fallback.
 
 ## Domain Context
 - **Chunk types:** `text`, `heading`, `image`, `table`, `pre`, `raw`.
-  `chunk_type_no_process = ['image','table']` (copied as-is); `chunk_type_no_translate = ['table']`.
+  `image` and `pre` are always copied through untranslated
+  (`Translation.chunk_type_no_process = ['image','pre']`); `table` is copied through as well
+  unless the `translate_tables` option is enabled — `store.no_process_chunk_types()` builds the
+  effective skip set per run (defensive `getattr` on the config, so an older `laststate.pkl` loads).
 - **Chunking:** controlled by `chunker_maxp` (default 20 paragraphs) and `chunker_maxwords` (default 350).
 - **Promptsets** (`prompts.py`): `PromptID`, `system_message`, `prePrompt`, `postPrompt`,
   `infostr`, `allowLongAnswer`, `temperature`, `top_p`, `maxNewToken`, `targetlanguage`, `AIasJudge`.

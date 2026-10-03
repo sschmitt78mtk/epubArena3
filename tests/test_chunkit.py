@@ -84,13 +84,23 @@ class TestChunkitTable:
         assert result[0].chunktype == "table"
         assert result[0].content == html
 
-    def test_pre_produces_table_chunk(self):
+    def test_pre_produces_pre_chunk(self):
         chunker = Chunker(maxps=20, maxwords=350)
         html = "<pre>some code here</pre>"
         result = chunker.chunkit([_make_chunk(html)])
         assert len(result) == 1
-        assert result[0].chunktype == "table"
+        assert result[0].chunktype == "pre"
         assert result[0].content == html
+
+    def test_heading_inside_table_becomes_bold(self):
+        """Headings inside a table are no structural headings - they become bold text."""
+        chunker = Chunker(maxps=20, maxwords=350)
+        html = '<table><tr><td><h2>Sub Header</h2>Cell</td></tr></table>'
+        result = chunker.chunkit([_make_chunk(html)])
+        assert len(result) == 1
+        assert result[0].chunktype == "table"
+        assert "<b>Sub Header</b>" in result[0].content
+        assert "<h" not in result[0].content
 
 
 # ===========================================================================
@@ -123,7 +133,7 @@ class TestChunkitSourceCode:
         html = '<p class="source-code">def hello():\n    print("hi")</p>'
         result = chunker.chunkit([_make_chunk(html)])
         assert len(result) == 1
-        assert result[0].chunktype == "table"
+        assert result[0].chunktype == "pre"
         # Raw HTML of the source-code paragraph is preserved
         assert "source-code" in result[0].content
 
@@ -132,7 +142,7 @@ class TestChunkitSourceCode:
         html = '<p class="source-code">line1</p><p class="source-code">line2</p>'
         result = chunker.chunkit([_make_chunk(html)])
         assert len(result) == 1
-        assert result[0].chunktype == "table"
+        assert result[0].chunktype == "pre"
         assert "\n" in result[0].content  # two paragraphs joined by newline
 
 

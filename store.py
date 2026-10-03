@@ -53,8 +53,7 @@ class Translation:
         self.chunks : list[Chunk] = [] 
         self.number_of_chunks = 99999
         self.finished = False
-        self.chunk_type_no_translate = ['table']
-        self.chunk_type_no_process = ['image','table']
+        self.chunk_type_no_process = ['image','pre']
         self.author = ''
         self.title = ''
         self.language = ''
@@ -88,6 +87,17 @@ class Translation:
         return modelinfo + promptinfo + wordcount
 
                   
+
+NO_PROCESS_CHUNK_TYPES = ['image', 'pre']  # chunk types that are never sent to the language model
+
+
+def no_process_chunk_types(translation_obj=None) -> list[str]:  # pylint: disable=unused-variable
+    '''Effective skip set: base types of the translation, plus table unless it is enabled.'''
+    skip_types = list(getattr(translation_obj, 'chunk_type_no_process', None) or NO_PROCESS_CHUNK_TYPES)
+    if not getattr(config.cfg, 'translate_tables', False) and 'table' not in skip_types:
+        skip_types.append('table')
+    return skip_types
+
 
 class Mainstore:
     def __init__(self, source_epub_filename: str):
@@ -183,18 +193,7 @@ class Publication: # pylint: disable=unused-variable
         html_str += f'<title>{self.source_epub_filename} - summary</title></head>\n<body>\n'
         for chunk_item in translation_project.chunks:
             log.print(f'genHTML: {chunk_item.chunk_id}/{translation_project.number_of_chunks} {chunk_item.source_chaptername}')
-            if chunk_item.chunktype == 'image':
-                if link_to_pictures:  # for epub publishing
-                    html_str += f'<figure class="mediaobject"><img src="{chunk_item.content.replace("../","")}" /></figure>'
-                else:
-                    mime, base64_string = getbase64image(self.source_epub_filename,chunk_item.content)
-                    html_str += f'<img class= "figure" src="data:image/{mime};base64,{base64_string}" />\n'
-            elif chunk_item.chunktype == 'heading':
-                html_str += f'<{chunk_item.headinglevel}>{chunk_item.content}</{chunk_item.headinglevel}>'
-            elif chunk_item.chunktype == 'table':
-                html_str += f'<div class ="etable">{chunk_item.content}</div>'
-            else:
-                html_str += f'<p>{chunk_item.content}<br><cs class="chunkid">{chunk_item.chunk_id}</cs></p>'
+            html_str += self._chunk_to_html(chunk_item, link_to_pictures)
         html_str += translation_project.promptset.info()
         html_str += '</body>\n</html>'
         if save_file:
@@ -204,6 +203,21 @@ class Publication: # pylint: disable=unused-variable
             except Exception as exc:
                 log.error(f'Fehler beim Schreiben von {self.html_filename}, {str(exc)}')
         return html_str
+
+    def _chunk_to_html(self, chunk_item: Chunk, link_to_pictures: bool) -> str:
+        '''Render a single chunk for the plain HTML publication.'''
+        if chunk_item.chunktype == 'image':
+            if link_to_pictures:  # for epub publishing
+                return f'<figure class="mediaobject"><img src="{chunk_item.content.replace("../","")}" /></figure>'
+            mime, base64_string = getbase64image(self.source_epub_filename, chunk_item.content)
+            return f'<img class= "figure" src="data:image/{mime};base64,{base64_string}" />\n'
+        if chunk_item.chunktype == 'heading':
+            return f'<{chunk_item.headinglevel}>{chunk_item.content}</{chunk_item.headinglevel}>'
+        if chunk_item.chunktype == 'table':
+            return f'<div class ="etable">{chunk_item.content}</div>'
+        if chunk_item.chunktype == 'pre':  # code is published raw, never escaped into a paragraph
+            return chunk_item.content
+        return f'<p>{chunk_item.content}<br><cs class="chunkid">{chunk_item.chunk_id}</cs></p>'
 
     def genHTML_SideBySide(self, translation_projects: list[Translation], css_file = 'templates/defaultsbs.css',
                            start_at_chunk_id = 0, stop_at_chunk_id = None, nav_style = 1) -> None:
@@ -239,8 +253,14 @@ class Publication: # pylint: disable=unused-variable
             elif chunk_item.chunktype == 'heading':
                 html_str += f'<tr class="headingrow"><th colspan="{numcolumns}"><{chunk_item.headinglevel}>{htmlsafecontent}</{chunk_item.headinglevel}></th></tr>\n'
 
-            elif chunk_item.chunktype == 'table':
-                html_str += f'<tr class="etable"><th colspan="{numcolumns}"><pre>{chunk_item.content}</pre></th></tr>\n'
+            elif chunk_item.chunktype in {'table', 'pre'}:
+                # table and code rows: one cell per column, translation falls back to the source
+                html_str += f'<tr class="{chunk_item.chunktype}"><td class="translation">{chunk_item.content}<br><cs class="chunkid">{chunk_item.chunk_id}</cs></td>'
+                for tproject in translation_projects[1:]:  # skip first (source)
+                    content2 = self._content_by_chunk_id(chunk_item.chunk_id,tproject)
+                    if not content2 or content2 == '-': content2 = chunk_item.content  # no translation -> original
+                    html_str += f'<td class="translation"><div>{content2}</div></td>'
+                html_str += '</tr>\n'
             else:
                 # column 1 source, column 2 translation
                 content_source = htmlsafecontent

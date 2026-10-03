@@ -47,9 +47,11 @@ class Extractor: # pylint: disable=unused-variable
         return str(soup)
     
     def _chapter2title(self, epubchapter) -> str:
-        '''Use the first two h1 headings as chapter title'''
+        '''Use the first two h1 headings outside of tables as chapter title'''
         soup = BeautifulSoup(epubchapter.get_body_content(), 'html.parser')
-        headings = [h1.get_text(strip=True) for h1 in soup.find_all("h1", limit = 2)]
+        # headings inside a table are no structural headings and must not become the chapter title
+        headings = [h1.get_text(strip=True) for h1 in soup.find_all("h1")
+                    if h1.find_parent("table") is None][:2]
         headings_str = " - ".join(headings) if headings else epubchapter.get_name()
         log.printlog(f'<h1>: {headings_str}')
         return str(headings_str)
@@ -110,7 +112,7 @@ class Chunker: # pylint: disable=unused-variable
                         heading_text = ''
                         current_heading_level = None
                     if not match.group('sourcecode') and sourcecode_text != '':
-                        outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'table', sourcecode_text, last_chapter_id))
+                        outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'pre', sourcecode_text, last_chapter_id))
                         self.currentChunkID += 1
                         sourcecode_text = ''
                     if match.group('table'):
@@ -119,7 +121,10 @@ class Chunker: # pylint: disable=unused-variable
                             self.currentChunkID +=1
                             chunktext = ''
                             paracount = 0
-                        outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'table', match.group('table'), last_chapter_id))
+                        # headings inside a table are no structural headings -> render them bold
+                        tablehtml = re.sub(r'<(h[1-6])[^>]*>(.*?)</\1>', r'<b>\2</b>', match.group('table'),
+                                           flags=re.DOTALL | re.IGNORECASE)
+                        outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'table', tablehtml, last_chapter_id))
                         self.currentChunkID += 1
                     elif match.group('pre'):
                         if chunktext != '':  # flush accumulated text into a chunk
@@ -127,7 +132,7 @@ class Chunker: # pylint: disable=unused-variable
                             self.currentChunkID +=1
                             chunktext = ''
                             paracount = 0
-                        outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'table', match.group('pre'), last_chapter_id))
+                        outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'pre', match.group('pre'), last_chapter_id))
                         self.currentChunkID += 1
                     elif match.group('img'):
                         if chunktext != '':  # flush accumulated text into a chunk
@@ -208,7 +213,7 @@ class Chunker: # pylint: disable=unused-variable
                         
                 # flush remaining source-code blocks and headings
                 if sourcecode_text != '':
-                    outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'table', sourcecode_text, last_chapter_id))
+                    outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'pre', sourcecode_text, last_chapter_id))
                     self.currentChunkID += 1
                     sourcecode_text = ''
                 if heading_text != '':

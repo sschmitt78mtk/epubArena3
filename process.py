@@ -2,7 +2,7 @@ from __future__ import annotations # pylint: disable=unused-variable
 import copy
 import asyncio
 from typing import List, Tuple
-from store import Chunk, Translation, Mainstore
+from store import Chunk, Translation, Mainstore, no_process_chunk_types
 from prompts import Promptset
 
 from errorLog import log
@@ -46,6 +46,7 @@ class Processor:
         # Prepare chunks for processing
         chunks_to_process: List[Tuple[Chunk, Chunk]] = []
         existing_chunk_ids = {chunk.chunk_id for chunk in self.processedTranslation.chunks}
+        skip_types = no_process_chunk_types(self.sourcetranslation)  # effective skip set for this run
         for chunkitem in self.sourcetranslation.chunks:
             if not config.continue_process:
                 break
@@ -60,10 +61,10 @@ class Processor:
             
             if not nextprocessedchunk:
                 nextprocessedchunk = copy.deepcopy(chunkitem)
-                if chunkitem.chunktype in self.sourcetranslation.chunk_type_no_process:
+                if chunkitem.chunktype in skip_types:
                     self.processedTranslation.chunks.append(nextprocessedchunk)
             
-            if chunkitem.chunktype not in self.sourcetranslation.chunk_type_no_process:
+            if chunkitem.chunktype not in skip_types:
                 chunks_to_process.append((chunkitem, nextprocessedchunk))
         
         # Process chunks in parallel with semaphore limiting to concurrent calls
@@ -195,6 +196,7 @@ class ProcessorMultiSource(Processor): # pylint: disable=unused-variable
         # Prepare chunks for processing
         chunks_to_process: List[Tuple[Chunk, Chunk]] = []
         existing_chunk_ids = {chunk.chunk_id for chunk in self.processedTranslation.chunks}
+        skip_types = no_process_chunk_types(self.sourcetranslations[0])  # effective skip set for this run
         for chunkitem in self.sourcetranslations[0].chunks:
             if not config.continue_process:
                 break
@@ -209,13 +211,13 @@ class ProcessorMultiSource(Processor): # pylint: disable=unused-variable
             
             if not nextprocessedchunk:
                 nextprocessedchunk = copy.deepcopy(chunkitem)
-                if chunkitem.chunktype not in self.sourcetranslations[0].chunk_type_no_process:
+                if chunkitem.chunktype not in skip_types:
                     # defer append until processed to avoid placeholders on abort
                     pass
                 else:
                     self.processedTranslation.chunks.append(nextprocessedchunk)
             
-            if chunkitem.chunktype not in self.sourcetranslations[0].chunk_type_no_process:
+            if chunkitem.chunktype not in skip_types:
                 chunks_to_process.append((chunkitem, nextprocessedchunk))
         
         # Process chunks in parallel with semaphore limiting to concurrent calls
