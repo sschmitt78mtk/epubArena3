@@ -94,6 +94,14 @@ Flask implementation lives on the `synchronous` branch for reference/fallback.
   (`Translation.chunk_type_no_process = ['image','pre']`); `table` is copied through as well
   unless the `translate_tables` option is enabled — `store.no_process_chunk_types()` builds the
   effective skip set per run (defensive `getattr` on the config, so an older `laststate.pkl` loads).
+- **Table-format guard:** a stored `table` chunk must hold an HTML table. When the source of a
+  table chunk is HTML, `tableguard.py` (used by `Processor._finalize_answer`, shared by both
+  processors) checks the answer before storing: accept table markup, otherwise strip code
+  fences/prose, retry **once** with a strict HTML instruction, otherwise convert a Markdown pipe
+  table to HTML, otherwise keep the source content and record an error naming the chunk; a stored
+  table with fewer rows than its source is reported too. Stores that already hold Markdown table
+  answers are repaired offline by the `repair_tables.py` tool (dry run by default, `--apply`
+  writes with a `*.pkl.bak` backup, never calls a language model).
 - **Chunking:** controlled by `chunker_maxp` (default 20 paragraphs) and `chunker_maxwords` (default 350).
 - **Promptsets** (`prompts.py`): `PromptID`, `system_message`, `prePrompt`, `postPrompt`,
   `infostr`, `allowLongAnswer`, `temperature`, `top_p`, `maxNewToken`, `targetlanguage`, `AIasJudge`.

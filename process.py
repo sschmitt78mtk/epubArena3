@@ -4,6 +4,13 @@ import asyncio
 from typing import List, Tuple
 from store import Chunk, Translation, Mainstore, no_process_chunk_types
 from prompts import Promptset
+from tableguard import (
+    STRICT_TABLE_INSTRUCTION,
+    contains_table_markup,
+    count_html_rows,
+    markdown_table_to_html,
+    strip_code_fences,
+)
 
 from errorLog import log
 from call import Llmcaller
@@ -23,7 +30,66 @@ class Processor:
         self.aborted = False
         self.autosave = config.cfg.processor_autosave
         self.autosaveInterval = config.cfg.processor_autosave_interval
-    
+
+    async def _finalize_answer(self, llm, chunkitem: Chunk, nextcontent: str, max_token_budget: int = 0) -> str:
+        """Normalise an answer for a table chunk so only HTML tables reach the store.
+
+        Escalation ladder (shared by both processors): accept table markup, strip
+        code fences/prose, retry exactly once with the strict instruction, convert
+        a Markdown pipe table to HTML, otherwise keep the source content and record
+        an error naming the chunk. Non-table chunks and simulation runs pass
+        through untouched, and a source that is not an HTML table is never judged.
+        """
+        if chunkitem.chunktype != 'table':
+            return nextcontent  # only table chunks are format-checked
+        if not contains_table_markup(chunkitem.content):
+            return nextcontent  # legacy/Markdown source: the guard cannot judge it
+        if getattr(llm, 'simulate', False):
+            return nextcontent  # simulation placeholder - no retry, no error
+        if not nextcontent:
+            return chunkitem.content
+
+        if contains_table_markup(nextcontent):
+            self._check_row_loss(chunkitem, nextcontent)
+            return nextcontent  # already an HTML table: stored as received
+
+        stripped = strip_code_fences(nextcontent)
+        if stripped != nextcontent and contains_table_markup(stripped):
+            log.warning(f'chunk {chunkitem.chunk_id}: Tabellen-Antwort war in Code-Fence/Prosa '
+                        f'verpackt - bereinigt uebernommen')
+            self._check_row_loss(chunkitem, stripped)
+            return stripped
+
+        log.warning(f'chunk {chunkitem.chunk_id}: Tabellen-Antwort ohne Tabellen-Markup - '
+                    f'Wiederholung mit strikter HTML-Anweisung')
+        retry_promptset = copy.deepcopy(self.prompt)  # deepcopy: Promptset.__getstate__ returns the live __dict__
+        retry_promptset.postPrompt = (self.prompt.postPrompt or '') + STRICT_TABLE_INSTRUCTION
+        retried = await llm.request_async(self._inputtext_safe(chunkitem.content), retry_promptset, max_token_budget)
+        if retried and contains_table_markup(retried):
+            log.warning(f'chunk {chunkitem.chunk_id}: Wiederholung lieferte eine HTML-Tabelle')
+            self._check_row_loss(chunkitem, retried)
+            return retried
+
+        for candidate in (retried, stripped, nextcontent):
+            converted = markdown_table_to_html(candidate)
+            if converted:
+                log.warning(f'chunk {chunkitem.chunk_id}: Markdown-Tabelle nach HTML konvertiert')
+                self._check_row_loss(chunkitem, converted)
+                return converted
+
+        log.error(f'chunk {chunkitem.chunk_id}: Tabellen-Antwort konnte nicht in eine HTML-Tabelle '
+                  f'umgewandelt werden - Quellinhalt wird beibehalten')
+        return chunkitem.content
+
+    def _check_row_loss(self, chunkitem: Chunk, stored_content: str) -> None:
+        """Report a stored table that has fewer rows than the source table."""
+        source_rows = count_html_rows(chunkitem.content)
+        stored_rows = count_html_rows(stored_content)
+        if source_rows > 0 and stored_rows < source_rows:
+            log.error(f'chunk {chunkitem.chunk_id}: gespeicherte Tabelle hat nur {stored_rows} von '
+                      f'{source_rows} Zeilen - chunk bitte erneut uebersetzen')
+
+
     async def _do_async_impl(self, start_at_chunkID=0, stop_at_chunkID=None) -> None:
         """Async implementation with parallel processing"""
         log.printlog(f'processing {self.processedTranslation.modelname}')
@@ -95,6 +161,7 @@ class Processor:
                         )
                     
                     if nextcontent:
+                        nextcontent = await self._finalize_answer(llm, chunkitem, nextcontent, maxNewtoken)
                         if not self.processedTranslation.promptset.allowLongAnswer:
                             wordcountsource = chunkitem.content.count(' ')
                             wordcountnew = nextcontent.count(' ')
@@ -247,6 +314,7 @@ class ProcessorMultiSource(Processor): # pylint: disable=unused-variable
                     nextcontent = await llm.request_async(self._inputtext_safe(promptcontent), self.prompt)
                     
                     if nextcontent:
+                        nextcontent = await self._finalize_answer(llm, chunkitem, nextcontent, self.prompt.maxNewToken)
                         nextprocessedchunk.content = nextcontent
                         if nextprocessedchunk.chunk_id not in existing_chunk_ids:
                             self.processedTranslation.chunks.append(nextprocessedchunk)
