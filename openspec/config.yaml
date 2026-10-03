@@ -1,0 +1,54 @@
+schema: spec-driven
+
+context: |
+  epubArena3 is an LLM-driven EPUB processing/translation pipeline (extract -> clean -> chunk ->
+  LLM transform -> publish) with a FastAPI + Jinja2 web GUI (gui3:app) as the primary entry point.
+  Stack: Python 3.12, FastAPI 0.135 + uvicorn, openai SDK (sync OpenAI + AsyncOpenAI), EbookLib,
+  BeautifulSoup4 + lxml, markdown/markdownify, stdlib pickle + JSON configs (no database), pytest,
+  pylint, Docker (multi-stage python:3.12-slim) + docker-compose + systemd + optional Traefik.
+  Layout: flat root modules — epubArena3.py (orchestrator), collect.py, process.py, store.py,
+  call.py, config.py, prompts.py, errorLog.py; web = gui3.py + prompt_api.py + api_configs.py.
+  Conventions: module-level singletons config.cfg and errorLog.log; use errorLog.log
+  (printlog/log/warning/error) instead of stdlib logging; from __future__ import annotations with
+  PEP 604/585 type hints; # pylint: disable=unused-variable on public classes; mixed German/English
+  comments and messages — do NOT rename serialized attributes (PromptID, prePrompt, postPrompt,
+  maxNewToken, gePubFilename) or "fix" German strings.
+  Constraints: keep pickle state backwards-compatible (Promptset.__getstate__/__setstate__ default new
+  fields); LLM layer must stay provider-agnostic (adapt max_tokens vs max_completion_tokens and
+  thinking-disable extra_body inside Llmcaller only); local LLM reached via LOCAL_LLM_BASE_URL (not
+  container loopback); all state is files under DATA_DIR (data/ locally, /data in Docker); preserve
+  both CLI (epubArena3.run()) and FastAPI GUI run modes; HTTP(S) behind a trusted reverse proxy.
+  Only active git branch is main (synchronous/async/in-place-translation are historical/reference).
+  Tests: pytest, class-based, each test file prepends repo root to sys.path; API tests need a server
+  at 127.0.0.1:8080. Run: python -m pytest tests/ -v. Lint: pylint.
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

@@ -6,7 +6,6 @@ logs/
 output/
 pkl/
 *.log
-*.md
 __pycache__/
 api_configs.json
 prompts.json
