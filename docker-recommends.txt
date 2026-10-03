@@ -1,0 +1,284 @@
+Introduction
+
+When I first started using Docker, I had one goal: make my application run anywhere.
+
+I didn’t care if the image was 300 MB or 3 GB. If docker run worked, I considered it a success.
+
+A few months later, reality hit.
+
+Every CI pipeline became slower. Deployments took longer. Developers had to wait while images were pulled from the registry. Kubernetes nodes consumed more storage than expected. Worse, every extra package inside the image increased the attack surface.
+
+That’s when I realized something important:
+
+Docker image optimization isn’t about saving disk space. It’s about making your entire delivery pipeline faster, cheaper, and more secure.
+
+In this article we’ll go through fifteen techniques that actually make a difference.
+Why Smaller Images Matter
+
+Smaller images mean:
+
+    Faster builds
+    Faster pushes to registries
+    Faster pulls during deployments
+    Lower bandwidth usage
+    Less storage
+    Smaller attack surface
+    Faster Kubernetes scaling
+
+Think of it like travelling.
+
+Would you rather travel with one backpack or three heavy suitcases?
+
+Containers are no different.
+1. Choose the Right Base Image
+
+Don’t start every project with Ubuntu.
+
+Instead choose the smallest image that still satisfies your requirements.
+
+Examples:
+
+    Alpine Linux
+    Debian Slim
+    Distroless
+    Scratch (for static binaries)
+
+Example:
+
+FROM python:3.12-slim
+
+instead of
+
+FROM ubuntu:24.04
+
+2. Use Multi-Stage Builds
+
+This is probably the biggest improvement most projects can make.
+
+Build tools don’t belong in production.
+
+FROM golang:1.24 AS builder
+WORKDIR /app
+COPY . .
+RUN go build -o server
+
+FROM alpine:3.22
+COPY --from=builder /app/server /server
+CMD ["/server"]
+
+The compiler never reaches production.
+3. Prefer Slim Variants
+
+Most official images provide slim versions.
+
+Instead of:
+
+FROM node:22
+
+use
+
+FROM node:22-slim
+
+Usually you save hundreds of megabytes with almost no effort.
+4. Copy Only What You Need
+
+Avoid this:
+
+COPY . .
+
+if your repository contains tests, documentation, screenshots, or local files.
+
+Copy only the required files.
+
+COPY package*.json ./
+COPY src ./src
+
+5. Create a Proper .dockerignore
+
+One forgotten .dockerignore can double your build context.
+
+Example:
+
+.git
+node_modules
+coverage
+dist
+.vscode
+.env
+*.log
+
+Docker never uploads ignored files to the daemon.
+6. Order Layers for Better Cache Usage
+
+Docker caches layers.
+
+Bad:
+
+COPY . .
+RUN npm install
+
+Good:
+
+COPY package*.json ./
+RUN npm install
+
+COPY . .
+
+Dependency installation remains cached until package files change.
+7. Combine RUN Commands
+
+Every RUN creates another layer.
+
+Instead of
+
+RUN apt update
+RUN apt install -y curl
+RUN apt clean
+
+write
+
+RUN apt update && \
+    apt install -y curl && \
+    apt clean && \
+    rm -rf /var/lib/apt/lists/*
+
+8. Remove Package Manager Cache
+
+APT, APK and YUM keep downloaded packages.
+
+Delete them before finishing the layer.
+
+rm -rf /var/lib/apt/lists/*
+
+Small change.
+
+Huge impact.
+9. Install Only Production Dependencies
+
+Node.js:
+
+npm install --omit=dev
+
+Python:
+
+pip install --no-cache-dir
+
+Java:
+
+Package only the final JAR.
+10. Pin Image Versions
+
+Avoid
+
+FROM node:latest
+
+Use
+
+FROM node:22.17-slim
+
+Your builds become reproducible.
+11. Run as a Non-Root User
+
+Optimization isn’t only size.
+
+Security matters too.
+
+RUN useradd appuser
+USER appuser
+
+Even if someone compromises the container, privileges remain limited.
+12. Use Distroless Images
+
+Production containers often don’t need:
+
+    bash
+    apt
+    package managers
+    shells
+
+Distroless images contain only what’s required to run the application.
+
+Perfect for production.
+13. Clean Temporary Build Files
+
+Delete build artifacts after they’re no longer needed.
+
+Don’t leave archives, installers or temporary directories behind.
+
+Every file stays forever inside the layer where it was created.
+14. Analyze Images with docker history and dive
+
+Never optimize blindly.
+
+Useful commands:
+
+docker history myimage
+
+and
+
+dive myimage
+
+These tools immediately show which layer consumes the most space.
+15. Keep Dependencies Under Control
+
+Many applications depend on hundreds of packages.
+
+Ask yourself:
+
+    Do I still use this library?
+    Can I replace five packages with one?
+    Is this dependency only needed for development?
+
+Removing unused dependencies often saves more space than changing the base image.
+Example
+
+A typical Node.js application might start like this:
+
+    Ubuntu base image
+    Dev dependencies
+    Entire repository copied
+    No dockerignore
+    Single-stage build
+
+Image size:
+
+1.2 GB
+
+After applying the techniques above:
+
+    node
+    Multi-stage build
+    Production dependencies
+    dockerignore
+    Cache cleanup
+
+Final image:
+
+180 MB
+
+Same application.
+
+Much faster deployments.
+Common Mistakes
+
+    Using latest
+    Forgetting .dockerignore
+    Shipping build tools
+    Keeping package cache
+    Installing unnecessary utilities
+    Running as root
+    Ignoring Docker layer caching
+
+Final Thoughts
+
+Most developers spend a lot of time optimizing application code but rarely look at the container wrapping that application.
+
+Yet every deployment, every CI pipeline, every Kubernetes rollout starts by downloading that image.
+
+A 100 MB reduction might save only a few seconds for one deployment. Across hundreds of builds and dozens of developers, those seconds become hours of engineering time.
+
+The best part is that most of these optimizations don’t require rewriting your application. They’re simply better Docker habits.
+
+Start with multi-stage builds, choose a smaller base image, add a .dockerignore, and inspect your images with docker history or dive. Those four changes alone will give you most of the benefits.
+
+Once you begin treating Dockerfiles as production code instead of installation scripts, you’ll naturally build images that are smaller, faster, and more secure.
