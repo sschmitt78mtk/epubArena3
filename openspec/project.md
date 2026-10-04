@@ -117,6 +117,15 @@ Flask implementation lives on the `synchronous` branch for reference/fallback.
 - **Processing settings:** `api_timeout` 300 s, `max_concurrent_calls` 4,
   `processor_autosave` every 10 chunks, `ce_start`/`ce_stop` chunk range filter,
   `publish_markdown`, `force_redo`, `batch_jobs`, `reload_epub`.
+- **Side-by-side print:** the generated `<book>.epub_SBS.html` inlines a self-contained print style
+  sheet (`@media print` in `templates/defaultsbs.css`): the navigation bar and its controls are
+  hidden, exactly one visible column prints as a single-column portrait document while two or more
+  visible columns print as a landscape comparison (orientation only — the paper size stays the
+  printer default) with a hairline separator between visible columns and a repeating model-name
+  label row (`thead.printhead`); translated headings are printed from the print-only
+  `tr.headingrow-print` cells (a stored `source (translation)` heading reduces to the translation
+  part there only), the `cs.chunkid` markers stay visible, and the metadata row (`tr.inforow`) is
+  screen-only.
 
 ## Important Constraints
 - **Backwards-compatible pickle state:** `Promptset` defines `__getstate__`/`__setstate__`

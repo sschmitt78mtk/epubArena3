@@ -59,3 +59,114 @@ img:hover {
 .fullrow {
     display: table-cell;
 }
+
+/* Rows that exist only for the printed comparison: hidden on screen. */
+tr.headingrow-print,
+thead.printhead {
+    display: none;
+}
+
+/* Printing: only the columns the reader selected, without the comparison controls.
+   One visible column prints as a portrait document, two or more as a landscape table. */
+@media print {
+    /* Only the orientation is chosen, never a paper length, so the paper size stays
+       the printer default (A4, Letter, ...). */
+    @page {
+        size: portrait;
+        margin: 12mm;
+    }
+    @page sbs-landscape {
+        size: landscape;
+    }
+    /* Two or more visible columns -> landscape. The guard needs a visible column that
+       follows another visible column, so a single remaining column (for example after
+       unchecking Original) stays portrait. */
+    html:has(#translationstable td.translation:not(.hidden) ~ td.translation:not(.hidden)) {
+        page: sbs-landscape;
+    }
+
+    /* no comparison controls on paper */
+    .navbar,
+    .controls {
+        display: none;
+    }
+
+    /* compact type scale and margins */
+    body {
+        margin: 0;
+        font-size: 9pt;
+        line-height: 1.25;
+    }
+    p {
+        margin-top: 0.2em;
+        margin-bottom: 0.2em;
+    }
+    .content {
+        margin-top: 0;
+    }
+    h1, h2, h3, h4, h5, h6 {
+        margin: 0.3em 0 0.15em 0;
+    }
+
+    /* A printed heading shows one big first line; a heading that wraps keeps the lines
+       after it at body size, so a long stored heading cannot flood the page. Only the
+       print-only heading cells carry such long text. The first line keeps the size of
+       its heading level (h1/h2/h3 are the levels that print larger than the body). */
+    tr.headingrow-print > td.translation > h1,
+    tr.headingrow-print > td.translation > h2,
+    tr.headingrow-print > td.translation > h3 {
+        font-size: 1em;    /* lines 2 onwards: body size */
+        line-height: 1.2;  /* unitless, so the first line grows with its own font */
+    }
+    tr.headingrow-print > td.translation > h1::first-line { font-size: 2em; }
+    tr.headingrow-print > td.translation > h2::first-line { font-size: 1.5em; }
+    tr.headingrow-print > td.translation > h3::first-line { font-size: 1.17em; }
+
+    /* images fit the sheet */
+    img {
+        max-height: 90vh;
+        max-width: 100%;
+    }
+
+    /* the comparison table loses its borders; visible neighbours get a hairline separator */
+    #translationstable,
+    #translationstable td,
+    #translationstable th {
+        border: none;
+    }
+    td.translation:not(.hidden) + td.translation:not(.hidden) {
+        border-left: 0.4pt solid #888;
+    }
+
+    /* the merged heading row is a screen element */
+    tr.headingrow {
+        display: none;
+    }
+
+    /* the print-only rows are revealed at row level, so the `.hidden` class still hides
+       the cells of a deselected column (never set display on the cells themselves) */
+    tr.headingrow-print {
+        display: table-row;
+    }
+    thead.printhead {
+        display: table-header-group;
+    }
+
+    /* the metadata row is a screen element */
+    tr.inforow {
+        display: none;
+    }
+
+    /* key blocks are not split across pages */
+    tr.imagerow,
+    tr.headingrow-print,
+    .etable,
+    .etable table {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    tr.headingrow-print {
+        break-after: avoid;
+        page-break-after: avoid;
+    }
+}

@@ -241,7 +241,12 @@ class Publication: # pylint: disable=unused-variable
                 html_str += f'<label><input type="checkbox" id="toggleCol{str(i+1)}" checked>{transl_project.modelname} ({str(i+1)})</label>'    
             html_str += '<label><input type="checkbox" id="textcompare">compare</label></div></nav>'
         html_str += '<div class="content">'
-        html_str += '<table id="translationstable" width="100%" cellspacing="2" cellpadding="2" border="1"><tbody>\n' 
+        html_str += '<table id="translationstable" width="100%" cellspacing="2" cellpadding="2" border="1">'
+        html_str += '<thead class="printhead"><tr>'
+        for i, transl_project in enumerate(translation_projects):
+            html_str += f'<td class="translation">{htmlsafe(transl_project.modelname)} ({str(i+1)})</td>'
+        html_str += '</tr></thead>'
+        html_str += '<tbody>\n' 
         log.print(f'genHTMLsbs: {translation_projects[0].number_of_chunks} chunks...')
         for chunk_item in translation_projects[0].chunks:
             if chunk_item.chunk_id < start_at_chunk_id: continue
@@ -252,6 +257,12 @@ class Publication: # pylint: disable=unused-variable
                 html_str += f'<tr class="imagerow"><th colspan="{numcolumns}"><img src="data:image/{mime};base64,{base64_string}" /></th></tr>\n'
             elif chunk_item.chunktype == 'heading':
                 html_str += f'<tr class="headingrow"><th colspan="{numcolumns}"><{chunk_item.headinglevel}>{htmlsafecontent}</{chunk_item.headinglevel}></th></tr>\n'
+                html_str += '<tr class="headingrow-print">'
+                for tproject in translation_projects:
+                    printheading = htmlsafe(self._content_by_chunk_id(chunk_item.chunk_id, tproject))
+                    printheading = self._heading_for_print(printheading, htmlsafecontent)
+                    html_str += f'<td class="translation"><{chunk_item.headinglevel}>{printheading}</{chunk_item.headinglevel}></td>'
+                html_str += '</tr>\n'
 
             elif chunk_item.chunktype in {'table', 'pre'}:
                 # table and code rows: one cell per column, translation falls back to the source
@@ -273,6 +284,7 @@ class Publication: # pylint: disable=unused-variable
                     html_str += f'<td class="translation"><div>{content2}</div></td>'
                 html_str += '</tr>\n'  
     
+        html_str += '<tr class="inforow">'
         html_str += '<td class="translation">' + translation_projects[0].info().replace("\n","<br>")+ '</td>'
         for tproject in translation_projects[1:]:  # skip first (source)
             html_str += '<td class="translation">' + tproject.info().replace("\n","<br>")+ '</td>'
@@ -285,6 +297,19 @@ class Publication: # pylint: disable=unused-variable
         except Exception as exc:
             log.error(f'Fehler beim Schreiben von {self.html_filename}, {str(exc)}')
     
+    def _heading_for_print(self, heading_text: str, source_heading: str) -> str:
+        '''Reduce a stored bilingual heading of the shape `<source> (<translation>)` to its translation part.
+
+        Display only: the stored text and the merged on-screen heading row stay untouched.
+        '''
+        prefix = f'{source_heading} ('
+        if source_heading and heading_text.startswith(prefix):
+            reduced = heading_text[len(prefix):]
+            if reduced.endswith(')'):
+                reduced = reduced[:-1]
+            return reduced
+        return heading_text
+
     def _content_by_chunk_id(self, chunk_id: int, translation_obj: Translation) -> str:
         for chunk_item in translation_obj.chunks:
             if chunk_item.chunk_id == chunk_id: return chunk_item.content
