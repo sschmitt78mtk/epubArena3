@@ -158,12 +158,12 @@ async def upload_file(
 
 @app.get("/uploadfile")
 async def uploadfile(request: Request):
-    return templates.TemplateResponse("upload.html", {"request": request})
+    return templates.TemplateResponse(request, "upload.html", {"request": request})
 
 @app.get("/", response_class=HTMLResponse)
 async def index_get(request: Request):
     # Pass all config attributes to template
-    return templates.TemplateResponse("gui3.html", {
+    return templates.TemplateResponse(request, "gui3.html", {
         "request": request,
         **config.cfg.__dict__
     })
@@ -277,7 +277,7 @@ async def index_post(
             errorLog.log.printlog(f'Web: Translation with name "{modelname2delete}" could not be deleted. {str(e)}')
     
     # Return to main page
-    return templates.TemplateResponse("gui3.html", {
+    return templates.TemplateResponse(request, "gui3.html", {
         "request": request,
         **config.cfg.__dict__
     })
@@ -323,7 +323,7 @@ async def get_api_configs():
 @app.get("/editprompts")
 async def edit_prompts(request: Request):
     # Pass empty prompts - frontend will fetch via API
-    return templates.TemplateResponse("editprompts.html", {
+    return templates.TemplateResponse(request, "editprompts.html", {
         "request": request,
         "prompts": []
     })
@@ -331,7 +331,7 @@ async def edit_prompts(request: Request):
 @app.get("/editapiconfigs")
 async def edit_api_configs(request: Request):
     # Pass empty configs - frontend will fetch via API
-    return templates.TemplateResponse("editapiconfigs.html", {
+    return templates.TemplateResponse(request, "editapiconfigs.html", {
         "request": request,
         "configs": []
     })
