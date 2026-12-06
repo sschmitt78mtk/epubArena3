@@ -106,7 +106,17 @@ class Mainstore:
         self.source : Translation = Translation('Original')
         self.translations : list[Translation] = []
         self.finished = False
+        self.chunker_maxp: int | None = None  # chunker settings the source was chunked with
+        self.chunker_maxwords: int | None = None
    
+    def chunker_info(self) -> str:
+        '''Chunker settings of the book, or "unknown" for stores saved before they were recorded.'''
+        maxp = getattr(self, 'chunker_maxp', None)
+        maxwords = getattr(self, 'chunker_maxwords', None)
+        if maxp is None or maxwords is None:
+            return 'chunker: unknown'
+        return f'chunker: maxp {maxp} | maxwords {maxwords}'
+
     def save(self) -> None:
         try:
             with open(config.PATH_PKL / self.pkl_filename, 'wb') as file:
@@ -164,6 +174,16 @@ class Mainstore:
         log.printlog(f'Translation mit Name "{modname}" aus store gelöscht (falls vorhanden).')
         self.translations = [t for t in self.translations if t.modelname != modname]                                       
    
+def apply_chunker_params(estore: Mainstore) -> None: # pylint: disable=unused-variable
+    '''Write the chunker settings stored with a book into the active configuration (if present).'''
+    maxp = getattr(estore, 'chunker_maxp', None)
+    maxwords = getattr(estore, 'chunker_maxwords', None)
+    if maxp is None or maxwords is None:
+        return
+    config.cfg.chunker_maxp = maxp
+    config.cfg.chunker_maxwords = maxwords
+    log.printlog(f'Chunker-Einstellungen aus Store übernommen: maxp {maxp} | maxwords {maxwords}')
+
 def loadstore(source_epub_filename: str) -> Mainstore: # pylint: disable=unused-variable
     pkl_filename = config.PATH_PKL / (source_epub_filename + '.pkl')
     try:
@@ -285,7 +305,8 @@ class Publication: # pylint: disable=unused-variable
                 html_str += '</tr>\n'  
     
         html_str += '<tr class="inforow">'
-        html_str += '<td class="translation">' + translation_projects[0].info().replace("\n","<br>")+ '</td>'
+        html_str += ('<td class="translation">' + translation_projects[0].info().replace("\n","<br>")
+                     + htmlsafe(self.mainstoreproject.chunker_info()) + '</td>')
         for tproject in translation_projects[1:]:  # skip first (source)
             html_str += '<td class="translation">' + tproject.info().replace("\n","<br>")+ '</td>'
         html_str += '</tr>\n'  

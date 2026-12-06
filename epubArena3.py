@@ -20,6 +20,8 @@ def main(ePubFilename: str) -> None:
         eextractor = Extractor(ePubFilename)
         echunker = Chunker(config.cfg.chunker_maxp,config.cfg.chunker_maxwords)
         log.printlog(f'echunker: maxp {config.cfg.chunker_maxp} | maxwords {config.cfg.chunker_maxwords}')
+        estore.chunker_maxp = config.cfg.chunker_maxp  # remember the settings the book is chunked with
+        estore.chunker_maxwords = config.cfg.chunker_maxwords
         ecleaner = Cleaner(True)
         eextractor.extract_chapters()
         for extractedchapter in eextractor.chapterhtmlpkg:

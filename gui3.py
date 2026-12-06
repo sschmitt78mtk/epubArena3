@@ -117,6 +117,7 @@ async def upload_file(
         state.statustext = f"File {file_path} successfully uploaded"
         config.cfg.gePubFilename = filename
         estoreinfo = store.loadstore(filename)
+        store.apply_chunker_params(estoreinfo)
         errorLog.log.printlog(f'Info: {estoreinfo.info()}')
 
     elif filename.lower().endswith('.md'):
@@ -408,6 +409,7 @@ async def select_file(
         
         # Load store info
         estoreinfo = store.loadstore(filename)
+        store.apply_chunker_params(estoreinfo)
         errorLog.log.printlog(f'Info: {estoreinfo.info()}')
         
         # Save the config
@@ -437,6 +439,7 @@ def load_lastConfig() -> None:
             config.cfg = pickle.load(f)
         errorLog.log.printlog(f'Data loaded from PKL file {pklFilename}.')
         estoreinfo = store.loadstore(config.cfg.gePubFilename)
+        store.apply_chunker_params(estoreinfo)
         estoreinfo.info()
     except Exception as exc:
         errorLog.log.printlog(f'{pklFilename} could not be loaded. {str(exc)}')
