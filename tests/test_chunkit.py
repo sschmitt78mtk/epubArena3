@@ -763,3 +763,30 @@ class TestChunkitLongTextParameters:
             assert chunk.chunk_id == i
             assert chunk.source_chaptername == "ch1"
             assert chunk.chapter_id == 1
+
+
+# ===========================================================================
+# HTML entities are decoded to plain text (no double escaping on publish)
+# ===========================================================================
+
+class TestChunkitHtmlEntities:
+    def test_paragraph_entities_decoded(self):
+        chunker = Chunker(maxps=20, maxwords=350)
+        result = chunker.chunkit([_make_chunk("<p>auch -&gt;Typ &amp; a &lt; b</p>")])
+        assert "auch ->Typ & a < b" in result[0].content
+        assert "&gt;" not in result[0].content
+
+    def test_heading_and_list_entities_decoded(self):
+        chunker = Chunker(maxps=20, maxwords=350)
+        result = chunker.chunkit([_make_chunk("<h2>A &amp; B</h2><ul><li>x -&gt; y</li></ul>")])
+        assert result[0].content == "A & B"
+        assert "x -> y" in result[1].content
+
+    def test_published_epub_paragraph_escaped_once(self, monkeypatch):
+        import config
+        monkeypatch.setattr(config.cfg, 'use_markdown', False)
+        chunker = Chunker(maxps=20, maxwords=350)
+        result = chunker.chunkit([_make_chunk("<p>-&gt;Typ</p>")])
+        out = result[0].htmlp()
+        assert "-&gt;Typ" in out
+        assert "&amp;gt;" not in out

@@ -1,5 +1,6 @@
 import re
 import os
+import html
 import ebooklib
 from ebooklib import epub
 from bs4 import BeautifulSoup, Tag
@@ -7,6 +8,11 @@ from markdownify import markdownify as md
 from store import Chunk
 from errorLog import log
 import config
+
+def html2text(fragment: str) -> str:
+    '''Strip tags from an HTML fragment and decode entities (&gt; -> >), so chunks hold plain text.
+    Escaping happens once at publication time (htmlsafe); leaving entities here would double-escape them.'''
+    return html.unescape(re.sub(r'<.*?>', '', fragment)).strip()
 
 class Extractor: # pylint: disable=unused-variable
     def __init__(self, source_epubFilename: str):
@@ -156,7 +162,7 @@ class Chunker: # pylint: disable=unused-variable
                         heading_html = match.group('heading')
                         heading_level_match = re.match(r'<(h[1-6])', heading_html, re.IGNORECASE)
                         heading_level = heading_level_match.group(1) if heading_level_match else None
-                        text = re.sub(r'<.*?>', '', heading_html).strip()
+                        text = html2text(heading_html)
                         # collect consecutive headings of the same level
                         if current_heading_level is not None and heading_level != current_heading_level:
                             # heading level changed -> flush accumulated headings
@@ -181,7 +187,7 @@ class Chunker: # pylint: disable=unused-variable
                     elif match.group('para'):
                         if chunktext != '': chunktext += '\n'
                         paracount +=1
-                        text = re.sub(r'<.*?>', '', match.group('para')).strip()
+                        text = html2text(match.group('para'))
                         if (chunktext.count(' ') + text.count(' ')) > self.maxwords or paracount >= self.maxps:
                             if chunktext != '':
                                 outputchunks.append(Chunk(last_source_chaptername, self.currentChunkID, 'text', chunktext, last_chapter_id))
@@ -191,23 +197,23 @@ class Chunker: # pylint: disable=unused-variable
                         else:
                             chunktext += '\n' + text
                     elif match.group('li'):
-                        text = re.sub(r'<.*?>', '', match.group('li')).strip()
+                        text = html2text(match.group('li'))
                         chunktext += '\n* ' + text
                         paracount +=1
                     elif match.group('q'):
-                        text = re.sub(r'<.*?>', '', match.group('q')).strip()
+                        text = html2text(match.group('q'))
                         chunktext += '\n' + text
                         paracount +=1
                     elif match.group('dd'):
-                        text = re.sub(r'<.*?>', '', match.group('dd')).strip()
+                        text = html2text(match.group('dd'))
                         chunktext += '\n' + text
                         paracount +=1
                     elif match.group('dl'):
-                        text = re.sub(r'<.*?>', '', match.group('dl')).strip()
+                        text = html2text(match.group('dl'))
                         chunktext += '\n' + text
                         paracount +=1
                     elif match.group('dt'):
-                        text = re.sub(r'<.*?>', '', match.group('dt')).strip()
+                        text = html2text(match.group('dt'))
                         chunktext += '\n' + text
                         paracount +=1                        
                         
