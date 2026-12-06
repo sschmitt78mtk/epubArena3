@@ -8,6 +8,7 @@ from tableguard import (
     STRICT_TABLE_INSTRUCTION,
     contains_table_markup,
     count_html_rows,
+    is_truncated_table,
     markdown_table_to_html,
     strip_code_fences,
 )
@@ -37,7 +38,8 @@ class Processor:
         Escalation ladder (shared by both processors): accept table markup, strip
         code fences/prose, retry exactly once with the strict instruction, convert
         a Markdown pipe table to HTML, otherwise keep the source content and record
-        an error naming the chunk. Non-table chunks and simulation runs pass
+        an error naming the chunk. An HTML table that was cut off (not closed) is
+        retried once and otherwise replaced by the source content. Non-table chunks and simulation runs pass
         through untouched, and a source that is not an HTML table is never judged.
         """
         if chunkitem.chunktype != 'table':
@@ -49,12 +51,25 @@ class Processor:
         if not nextcontent:
             return chunkitem.content
 
+        if is_truncated_table(nextcontent):
+            # cut off at the token limit: an open <table> would swallow every following chunk
+            log.error(f'chunk {chunkitem.chunk_id}: Tabellen-Antwort ist abgeschnitten (Tabelle nicht '
+                      f'geschlossen) - Wiederholung')
+            retried = await llm.request_async(chunkitem.content, self.prompt, max_token_budget)
+            if retried and contains_table_markup(retried) and not is_truncated_table(retried):
+                log.warning(f'chunk {chunkitem.chunk_id}: Wiederholung lieferte eine vollstaendige HTML-Tabelle')
+                self._check_row_loss(chunkitem, retried)
+                return retried
+            log.error(f'chunk {chunkitem.chunk_id}: Tabellen-Antwort auch bei Wiederholung unvollstaendig - '
+                      f'Quellinhalt wird beibehalten')
+            return chunkitem.content
+
         if contains_table_markup(nextcontent):
             self._check_row_loss(chunkitem, nextcontent)
             return nextcontent  # already an HTML table: stored as received
 
         stripped = strip_code_fences(nextcontent)
-        if stripped != nextcontent and contains_table_markup(stripped):
+        if stripped != nextcontent and contains_table_markup(stripped) and not is_truncated_table(stripped):
             log.warning(f'chunk {chunkitem.chunk_id}: Tabellen-Antwort war in Code-Fence/Prosa '
                         f'verpackt - bereinigt uebernommen')
             self._check_row_loss(chunkitem, stripped)
@@ -65,7 +80,7 @@ class Processor:
         retry_promptset = copy.deepcopy(self.prompt)  # deepcopy: Promptset.__getstate__ returns the live __dict__
         retry_promptset.postPrompt = (self.prompt.postPrompt or '') + STRICT_TABLE_INSTRUCTION
         retried = await llm.request_async(chunkitem.content, retry_promptset, max_token_budget)
-        if retried and contains_table_markup(retried):
+        if retried and contains_table_markup(retried) and not is_truncated_table(retried):
             log.warning(f'chunk {chunkitem.chunk_id}: Wiederholung lieferte eine HTML-Tabelle')
             self._check_row_loss(chunkitem, retried)
             return retried

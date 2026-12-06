@@ -22,7 +22,7 @@ from pathlib import Path
 
 import store  # pylint: disable=unused-import  # needed so pickle can resolve the stored classes
 from errorLog import log
-from tableguard import contains_table_markup, count_html_rows, markdown_table_to_html
+from tableguard import contains_table_markup, count_html_rows, is_truncated_table, markdown_table_to_html
 
 USAGE = """\
 Repair workflow:
@@ -37,7 +37,7 @@ Repair workflow:
      Run a publish-only pass so the side-by-side comparison and the EPUB are
      rebuilt from the repaired store.
   4. Re-translate:
-     Chunks reported as 'row-loss' or 'unconvertible' cannot be fixed offline;
+     Chunks reported as 'row-loss', 'unconvertible' or 'truncated' cannot be fixed offline;
      re-translate exactly those chunks (force-redo with ce_start = ce_stop =
      <chunk id>).
 
@@ -75,6 +75,16 @@ def _repair_translation(translation, source_rows: dict[int, int], apply: bool):
     return converted, row_loss, unconvertible
 
 
+def _truncated_chunks(translation) -> list:
+    """Table chunks whose stored HTML table was cut off before it was closed.
+
+    They are only reported: publishing closes the open tags so the page stays
+    intact, but the missing rows need a re-translation.
+    """
+    return [chunk for chunk in translation.chunks
+            if chunk.chunktype == 'table' and is_truncated_table(chunk.content)]
+
+
 def repair_store(store_path: Path, apply: bool = False) -> int:
     """Run the repair and return a process exit code."""
     if not store_path.is_file():
@@ -84,8 +94,9 @@ def repair_store(store_path: Path, apply: bool = False) -> int:
         mainstore = pickle.load(file)
 
     source_rows = _source_rows_by_chunk_id(mainstore)
-    converted, row_loss, unconvertible = [], [], []
+    converted, row_loss, unconvertible, truncated = [], [], [], []
     for translation in mainstore.translations:
+        truncated += [(translation.modelname, chunk) for chunk in _truncated_chunks(translation)]
         translation_converted, translation_row_loss, translation_unconvertible = _repair_translation(
             translation, source_rows, apply)
         converted += [(translation.modelname, chunk) for chunk in translation_converted]
@@ -101,8 +112,12 @@ def repair_store(store_path: Path, apply: bool = False) -> int:
         log.print(f'[unconvertible] {modelname} chunk {chunk.chunk_id} ({chunk.source_chaptername}) '
                   f'- bitte erneut uebersetzen')
 
+    for modelname, chunk in truncated:
+        log.print(f'[truncated]     {modelname} chunk {chunk.chunk_id} ({chunk.source_chaptername}) '
+                  f'- Tabelle abgeschnitten, bitte erneut uebersetzen')
+
     log.print(f'gefunden: {len(converted)} konvertiert, {len(row_loss)} mit Zeilenverlust, '
-              f'{len(unconvertible)} nicht konvertierbar')
+              f'{len(unconvertible)} nicht konvertierbar, {len(truncated)} abgeschnitten')
     if converted or row_loss:
         if apply:
             backup_path = store_path.with_name(store_path.name + '.bak')
@@ -115,8 +130,9 @@ def repair_store(store_path: Path, apply: bool = False) -> int:
         else:
             log.print('dry run - nichts geschrieben. Mit --apply die Store-Datei reparieren')
             log.print('(vorher wird automatisch eine *.pkl.bak-Sicherung angelegt).')
-    if row_loss or unconvertible:
-        ids = [str(chunk.chunk_id) for _, chunk in row_loss + unconvertible]
+    if row_loss or unconvertible or truncated:
+        ids = sorted({chunk.chunk_id for _, chunk in row_loss + unconvertible + truncated})
+        ids = [str(chunk_id) for chunk_id in ids]
         log.print(f'erneut uebersetzen (force-redo, ce_start = ce_stop = je Chunk): {", ".join(ids)}')
     return 0
 

@@ -12,6 +12,7 @@ from __future__ import annotations # pylint: disable=unused-variable
 import re
 
 import markdown
+from bs4 import BeautifulSoup
 
 # Added to a copy of the promptset when an answer for a table chunk contains no
 # table markup at all; the request is then repeated exactly once with it.
@@ -24,6 +25,8 @@ _FENCE_BLOCK = re.compile(r'```[^\n]*\n?(.*?)```', re.DOTALL)
 _FENCE_OPEN = re.compile(r'```[^\n]*\n?')
 _TABLE_TAG = re.compile(r'<table[\s>]', re.IGNORECASE)
 _ROW_TAG = re.compile(r'<tr[\s>]', re.IGNORECASE)
+_TABLE_CLOSE = re.compile(r'</table\s*>', re.IGNORECASE)
+_DANGLING_TAG = re.compile(r'<[^<>]*$')  # a tag cut off at the end, e.g. '<td style="'
 _MD_ROW = re.compile(r'^\s*\|.*\|\s*$')  # a Markdown table row, e.g. '| a | b |'
 # a Markdown separator row, e.g. '|---|---|' or '--- | :---: | ---' (needs a '|')
 _MD_SEPARATOR = re.compile(r'^\s*\|?\s*:?-{1,}:?\s*(?:\|\s*:?-{1,}:?\s*)*\|?\s*$')
@@ -50,6 +53,36 @@ def strip_code_fences(answer: str | None) -> str:
 def contains_table_markup(text: str | None) -> bool:
     """True when the text contains an HTML table element."""
     return bool(text) and bool(_TABLE_TAG.search(text))
+
+
+def is_truncated_table(text: str | None) -> bool:
+    """True when an HTML table in the text was cut off before it was closed.
+
+    A model that runs into its output-token limit stops mid-table, e.g. with
+    ``'...</tr>\n<tr><td style="'``. Such an answer contains table markup, so it
+    passes the plain markup check, but every ``<table>`` it opens is not closed
+    again or it ends inside a tag. Inserted into a page as-is it swallows all
+    following content into the open table.
+    """
+    if not contains_table_markup(text):
+        return False
+    if len(_TABLE_TAG.findall(text)) > len(_TABLE_CLOSE.findall(text)):
+        return True
+    return bool(_DANGLING_TAG.search(text.rstrip()))
+
+
+def close_open_tags(text: str | None) -> str:
+    """Return table HTML that cannot leak into the surrounding page.
+
+    Content that is not a truncated table is returned unchanged (byte-identical).
+    A truncated table loses its dangling partial tag and gets every open element
+    closed, so the rows that were translated stay visible and the page layout
+    after it is intact.
+    """
+    if not text or not is_truncated_table(text):
+        return text or ''
+    trimmed = _DANGLING_TAG.sub('', text.rstrip())
+    return str(BeautifulSoup(trimmed, 'html.parser'))
 
 
 def count_html_rows(text: str | None) -> int:

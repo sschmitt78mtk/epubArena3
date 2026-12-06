@@ -57,6 +57,33 @@ source content, leaving that table untranslated, and SHALL record an error that 
 - **THEN** the stored chunk content equals the source content
 - **AND** an error naming the chunk is recorded
 
+### Requirement: Truncated table answers are retried once, then fall back to the source
+When the answer for a table chunk contains an HTML table that was cut off (a `<table>` that is
+not closed, or an answer ending inside a tag - typically the model hit its output-token limit),
+the system SHALL record an error naming the chunk and repeat the request exactly once. A
+complete HTML table from the retry SHALL be stored; otherwise the chunk's source content SHALL
+be stored.
+
+#### Scenario: Retry is complete
+- **WHEN** the first answer is a truncated HTML table and the retry returns a closed table
+- **THEN** the retried answer is stored
+
+#### Scenario: Retry is truncated too
+- **WHEN** both the first answer and the retry are truncated
+- **THEN** the stored chunk content equals the source content
+- **AND** an error naming the chunk is recorded
+
+### Requirement: Publications close a truncated stored table
+When a stored table chunk contains a truncated HTML table, every publication (side-by-side
+comparison, HTML, EPUB, Markdown) SHALL drop the dangling partial tag and close all open
+elements before inserting it, so content after the table keeps its place in the page. A
+complete table SHALL be inserted unchanged. The offline repair tool SHALL report such chunks
+as truncated and leave them unchanged.
+
+#### Scenario: Rows after a truncated table keep their columns
+- **WHEN** a side-by-side comparison is generated and one translation holds a truncated table
+- **THEN** every following row still has the source in the first and the translation in the second column
+
 ### Requirement: Row loss in a stored table is reported
 After an answer for a table chunk is stored, the system SHALL compare the number of rows in the
 stored table with the number of rows in the source table and SHALL record an error naming the

@@ -11,6 +11,7 @@ from errorLog import log
 import config
 from prompts import Promptset
 import markdown
+from tableguard import close_open_tags
 
     
 class Chunk:
@@ -25,7 +26,9 @@ class Chunk:
         self.metadata: list[dict[str, Any]] = []
     
     def htmlp(self) -> str:  # for epub publication
-        if self.chunktype == 'table' or self.chunktype == 'pre':
+        if self.chunktype == 'table':
+            return close_open_tags(self.content)  # a cut-off table must not swallow the rest of the chapter
+        if self.chunktype == 'pre':
             return self.content
         htmlsafecontent = htmlsafe(self.content)
         htmlp = ''
@@ -234,7 +237,7 @@ class Publication: # pylint: disable=unused-variable
         if chunk_item.chunktype == 'heading':
             return f'<{chunk_item.headinglevel}>{chunk_item.content}</{chunk_item.headinglevel}>'
         if chunk_item.chunktype == 'table':
-            return f'<div class ="etable">{chunk_item.content}</div>'
+            return f'<div class ="etable">{close_open_tags(chunk_item.content)}</div>'
         if chunk_item.chunktype == 'pre':  # code is published raw, never escaped into a paragraph
             return chunk_item.content
         return f'<p>{chunk_item.content}<br><cs class="chunkid">{chunk_item.chunk_id}</cs></p>'
@@ -290,6 +293,8 @@ class Publication: # pylint: disable=unused-variable
                 for tproject in translation_projects[1:]:  # skip first (source)
                     content2 = self._content_by_chunk_id(chunk_item.chunk_id,tproject)
                     if not content2 or content2 == '-': content2 = chunk_item.content  # no translation -> original
+                    if chunk_item.chunktype == 'table':
+                        content2 = close_open_tags(content2)  # a cut-off table must not swallow the following rows
                     html_str += f'<td class="translation"><div>{content2}</div></td>'
                 html_str += '</tr>\n'
             else:
@@ -365,7 +370,9 @@ class Publication: # pylint: disable=unused-variable
             elif chunk_item.chunktype == 'heading':
                 level = int(chunk_item.headinglevel[1]) if chunk_item.headinglevel and len(chunk_item.headinglevel) > 1 else 1
                 md_str += f'{"#" * level} {chunk_item.content}\n\n'
-            elif chunk_item.chunktype == 'table' or chunk_item.chunktype == 'pre':
+            elif chunk_item.chunktype == 'table':
+                md_str += f'{close_open_tags(chunk_item.content)}\n\n'
+            elif chunk_item.chunktype == 'pre':
                 md_str += f'{chunk_item.content}\n\n'
             else:
                 md_str += f'{chunk_item.content}\n\n'

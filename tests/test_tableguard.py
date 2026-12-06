@@ -17,9 +17,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tableguard import (
     STRICT_TABLE_INSTRUCTION,
+    close_open_tags,
     contains_table_markup,
     count_html_rows,
     is_markdown_table,
+    is_truncated_table,
     markdown_table_to_html,
     strip_code_fences,
 )
@@ -30,7 +32,8 @@ import config  # imported first: bootstraps the config <-> prompts import cycle
 import errorLog
 from prompts import Promptset
 from process import Processor
-from store import Chunk, Mainstore, Translation
+import store
+from store import Chunk, Mainstore, Publication, Translation
 
 
 # ===========================================================================
@@ -305,3 +308,110 @@ class TestRowLossReporting:
         assert count_html_rows(result) == count_html_rows(SOURCE_TABLE)
         assert errors == []
 
+
+
+# ===========================================================================
+# Truncated table answers (model stopped at its output-token limit)
+# ===========================================================================
+
+# the real failure in xmlbasics.epub chunk 6: cut off inside a tag
+TRUNCATED_TABLE = ('<table class="tab-no-border">\n<tr>\n<td style="vertical-align:top;">Vorwort</td>\n'
+                   '</tr>\n<tr><td style="')
+TRUNCATED_BETWEEN_ROWS = '<table><tr><td>a</td></tr><tr><td>b'
+
+
+class TestTruncatedTableDetection:
+    def test_cut_inside_a_tag_is_truncated(self):
+        assert is_truncated_table(TRUNCATED_TABLE)
+
+    def test_unclosed_table_is_truncated(self):
+        assert is_truncated_table(TRUNCATED_BETWEEN_ROWS)
+
+    def test_complete_table_is_not_truncated(self):
+        assert not is_truncated_table(SOURCE_TABLE)
+
+    def test_nested_table_with_missing_outer_close_is_truncated(self):
+        assert is_truncated_table('<table><tr><td><table><tr><td>x</td></tr></table></td></tr>')
+
+    def test_text_without_table_is_not_truncated(self):
+        assert not is_truncated_table('ein Absatz <b')
+        assert not is_truncated_table(None)
+
+
+class TestCloseOpenTags:
+    def test_complete_table_is_returned_unchanged(self):
+        table = '<table><tr><td>a&nbsp;b</td></tr></table>'
+        assert close_open_tags(table) == table
+
+    def test_dangling_tag_is_dropped_and_table_closed(self):
+        repaired = close_open_tags(TRUNCATED_TABLE)
+        assert not is_truncated_table(repaired)
+        assert 'Vorwort' in repaired
+        assert 'style="' not in repaired.split('Vorwort')[1]  # the partial tag is gone
+
+    def test_open_cells_and_rows_are_closed(self):
+        repaired = close_open_tags(TRUNCATED_BETWEEN_ROWS)
+        assert repaired.endswith('</td></tr></table>')
+        assert count_html_rows(repaired) == 2
+
+    def test_empty_content(self):
+        assert close_open_tags(None) == ''
+        assert close_open_tags('') == ''
+
+
+class TestFinalizeTruncatedAnswer:
+    def test_truncated_answer_is_retried_and_complete_retry_stored(self, monkeypatch):
+        prompt = Promptset(1, 'sys', 'pre', 'post', 'info')
+        processor = _make_processor(prompt)
+        llm = StubLlm(HTML_RETRY_TABLE)
+        chunk = Chunk('page.xhtml', 6, 'table', SOURCE_TABLE)
+        errors, _ = _capture_logs(monkeypatch)
+        result = asyncio.run(processor._finalize_answer(llm, chunk, TRUNCATED_TABLE, 1500))
+        assert result == HTML_RETRY_TABLE
+        assert len(llm.calls) == 1
+        assert llm.calls[0]['max_tokens'] == 1500
+        assert any('chunk 6' in message for message in errors)
+
+    def test_truncated_retry_falls_back_to_source(self, monkeypatch):
+        processor = _make_processor()
+        llm = StubLlm(TRUNCATED_BETWEEN_ROWS)
+        chunk = Chunk('page.xhtml', 6, 'table', SOURCE_TABLE)
+        errors, _ = _capture_logs(monkeypatch)
+        result = asyncio.run(processor._finalize_answer(llm, chunk, TRUNCATED_TABLE, 1500))
+        assert result == SOURCE_TABLE
+        assert len(llm.calls) == 1  # retried exactly once
+        assert any('chunk 6' in message for message in errors)
+
+    def test_retry_without_table_falls_back_to_source(self, monkeypatch):
+        processor = _make_processor()
+        llm = StubLlm('keine Tabelle')
+        chunk = Chunk('page.xhtml', 6, 'table', SOURCE_TABLE)
+        _capture_logs(monkeypatch)
+        result = asyncio.run(processor._finalize_answer(llm, chunk, TRUNCATED_TABLE, 1500))
+        assert result == SOURCE_TABLE
+
+
+class TestTruncatedTableRendering:
+    def test_epub_chunk_closes_a_truncated_table(self):
+        chunk = Chunk('page.xhtml', 6, 'table', TRUNCATED_TABLE)
+        assert not is_truncated_table(chunk.htmlp())
+
+    def test_epub_chunk_keeps_a_complete_table_unchanged(self):
+        chunk = Chunk('page.xhtml', 6, 'table', SOURCE_TABLE)
+        assert chunk.htmlp() == SOURCE_TABLE
+
+    def test_side_by_side_rows_after_a_truncated_table_stay_two_columns(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(config, 'PATH_OUT', tmp_path)
+        monkeypatch.setattr(config.cfg, 'use_markdown', False)
+        mainstore = Mainstore('book.epub')
+        mainstore.source.chunks = [Chunk('p.xhtml', 6, 'table', SOURCE_TABLE),
+                                   Chunk('p.xhtml', 7, 'text', 'PREFACE')]
+        translation = Translation('t-1')
+        translation.chunks = [Chunk('p.xhtml', 6, 'table', TRUNCATED_TABLE),
+                              Chunk('p.xhtml', 7, 'text', 'VORWORT')]
+        mainstore.translations = [translation]
+        publication = Publication(mainstore)
+        publication.genHTML_SideBySide([mainstore.source, translation])
+        markup = (tmp_path / publication.html_filename).read_text(encoding='utf-8')
+        assert markup.count('<table') == markup.count('</table>')
+        assert '<tr><td class="translation">PREFACE' in markup
