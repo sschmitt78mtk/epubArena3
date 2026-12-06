@@ -69,7 +69,8 @@ class PromptCRUDTest:
             "top_p": 0.9,
             "maxNewToken": 1000,
             "targetlanguage": "EN",
-            "AIasJudge": True
+            "AIasJudge": True,
+            "wrapSource": True
         }
         
         try:
@@ -78,6 +79,7 @@ class PromptCRUDTest:
             created = response.json()
             assert created["system_message"] == new_prompt["system_message"]
             assert created["PromptID"] is not None
+            assert created["wrapSource"] is True
             print(f"   ✓ Created prompt ID {created['PromptID']}")
             self.created_ids.append(created["PromptID"])
             return created
@@ -106,7 +108,8 @@ class PromptCRUDTest:
             "system_message": "Updated System Prompt",
             "temperature": 0.7,
             "targetlanguage": "FR",
-            "AIasJudge": False
+            "AIasJudge": False,
+            "wrapSource": False
         }
         
         try:
@@ -117,6 +120,7 @@ class PromptCRUDTest:
             assert updated["temperature"] == update_data["temperature"]
             assert updated["targetlanguage"] == update_data["targetlanguage"]
             assert updated["AIasJudge"] == update_data["AIasJudge"]
+            assert updated["wrapSource"] is False
             print(f"   ✓ Updated prompt {prompt_id}")
             return updated
         except Exception as e:

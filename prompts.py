@@ -5,7 +5,8 @@ import config
 
 class Promptset:
     def __init__(self, PromptID: int, system_message: str, prePrompt: str, postPrompt: str, infostr: str, 
-                 allowLongAnswer = True, temperature = 0.2, top_p = 0.8, maxNewToken = 500, targetlanguage = 'DE', AIasJudge = False):
+                 allowLongAnswer = True, temperature = 0.2, top_p = 0.8, maxNewToken = 500, targetlanguage = 'DE', AIasJudge = False,
+                 wrapSource = False):
         self.PromptID = PromptID
         self.history = False
         self.system_message = system_message
@@ -18,6 +19,7 @@ class Promptset:
         self.maxNewToken = maxNewToken
         self.targetlanguage = targetlanguage or 'DE'
         self.AIasJudge = AIasJudge
+        self.wrapSource = wrapSource  # wrap book text in <source>...</source> (promptguard)
         
     def __getstate__(self) -> dict[str,Any]: # ermöglicht Laden von alten PKL (bei denen targetlanguage fehlte)
         return self.__dict__
@@ -28,13 +30,15 @@ class Promptset:
             state['targetlanguage'] = "DE"
         if 'AIasJudge' not in state:
             state['AIasJudge'] = "false"
+        if 'wrapSource' not in state:
+            state['wrapSource'] = False
         self.__dict__ = state    
         
     def info(self) -> str:
         info = f'ID{self.PromptID} system_message: "{self.system_message}" / prePrompt : "{self.prePrompt}" / ' + \
                 f'postPrompt : "{self.postPrompt}" / info: "{self.infostr}" / allowLongAnswer {str(self.allowLongAnswer)} / ' + \
                 f'maxNewToken {str(self.maxNewToken)} / Temp {self.temperature} / top_p {self.top_p} / {self.targetlanguage} / ' + \
-                f'AIasJudge {str(self.AIasJudge)}'
+                f'AIasJudge {str(self.AIasJudge)} / wrapSource {str(self.wrapSource)}'
         return info
 
     def to_dict(self) -> dict[str,Any]:
@@ -50,7 +54,8 @@ class Promptset:
             'top_p': self.top_p,
             'maxNewToken': self.maxNewToken,
             'targetlanguage': self.targetlanguage,
-            'AIasJudge': self.AIasJudge
+            'AIasJudge': self.AIasJudge,
+            'wrapSource': self.wrapSource
         }
     
     @classmethod
@@ -67,7 +72,8 @@ class Promptset:
             top_p=data.get('top_p', 0.8),
             maxNewToken=data.get('maxNewToken', 500),
             targetlanguage=data.get('targetlanguage', 'DE'),
-            AIasJudge=data.get('AIasJudge', False)
+            AIasJudge=data.get('AIasJudge', False),
+            wrapSource=data.get('wrapSource', False)
         )
 
 def save_promptsets(promptsets: list[Promptset], filename: str) -> None: # pylint: disable=unused-variable

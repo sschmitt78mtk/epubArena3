@@ -25,6 +25,7 @@ class PromptCreate(BaseModel):
     maxNewToken: int = 500
     targetlanguage: str = "DE"
     AIasJudge: bool = False
+    wrapSource: bool = False
 
 class PromptUpdate(BaseModel):
     system_message: Optional[str] = None
@@ -37,6 +38,7 @@ class PromptUpdate(BaseModel):
     maxNewToken: Optional[int] = None
     targetlanguage: Optional[str] = None
     AIasJudge: Optional[bool] = None
+    wrapSource: Optional[bool] = None
 
 class PromptResponse(BaseModel):
     PromptID: int
@@ -50,6 +52,7 @@ class PromptResponse(BaseModel):
     maxNewToken: int
     targetlanguage: str
     AIasJudge: bool
+    wrapSource: bool = False
 
 # Helper functions for prompt CRUD operations
 def get_next_prompt_id() -> int:
@@ -83,7 +86,8 @@ def prompt_to_response(prompt: Promptset) -> PromptResponse:
         top_p=prompt.top_p,
         maxNewToken=prompt.maxNewToken,
         targetlanguage=prompt.targetlanguage,
-        AIasJudge=prompt.AIasJudge
+        AIasJudge=prompt.AIasJudge,
+        wrapSource=getattr(prompt, 'wrapSource', False)
     )
 
 # CRUD Endpoints for Prompts
@@ -116,7 +120,8 @@ async def create_prompt(prompt_data: PromptCreate):
         top_p=prompt_data.top_p,
         maxNewToken=prompt_data.maxNewToken,
         targetlanguage=prompt_data.targetlanguage,
-        AIasJudge=prompt_data.AIasJudge
+        AIasJudge=prompt_data.AIasJudge,
+        wrapSource=prompt_data.wrapSource
     )
     
     # Add to list and save
@@ -153,6 +158,8 @@ async def update_prompt(prompt_id: int, prompt_data: PromptUpdate):
         prompt.targetlanguage = prompt_data.targetlanguage
     if prompt_data.AIasJudge is not None:
         prompt.AIasJudge = prompt_data.AIasJudge
+    if prompt_data.wrapSource is not None:
+        prompt.wrapSource = prompt_data.wrapSource
     
     save_all_prompts()
     return prompt_to_response(prompt)

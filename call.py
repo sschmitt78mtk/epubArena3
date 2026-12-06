@@ -11,6 +11,7 @@ from openai import AsyncOpenAI, OpenAI
 import config
 from errorLog import log
 from prompts import Promptset
+from promptguard import build_messages, neutralize, restore, strip_wrapper
 
 
 class Llmcaller:  # pylint: disable=unused-variable
@@ -108,14 +109,12 @@ class Llmcaller:  # pylint: disable=unused-variable
         if instruct_text == '' or instruct_text == '\n':
             return instruct_text  # skip translation if empty
 
-        request_text = activepromptset.prePrompt + instruct_text + activepromptset.postPrompt
+        # book text is untrusted: neutralize chat-template control tokens (prompt parts stay as written)
+        messages = build_messages(activepromptset, neutralize(instruct_text))
         try:
             kwargs = {
                 "model": self.model,
-                "messages": [
-                    {"role": "system", "content": activepromptset.system_message},
-                    {"role": "user", "content": request_text}
-                ],
+                "messages": messages,
                 "stream": False,
                 "seed": self.seed,
                 "temperature": activepromptset.temperature,
@@ -133,7 +132,7 @@ class Llmcaller:  # pylint: disable=unused-variable
             if not answer:
                 log.error('got Response, but Content was empty!')
                 return None
-            return answer
+            return strip_wrapper(restore(answer))
         except Exception as e:
             log.error(f'Llmcaller request_async error {str(e)}')
             return None

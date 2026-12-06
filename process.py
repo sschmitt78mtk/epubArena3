@@ -64,7 +64,7 @@ class Processor:
                     f'Wiederholung mit strikter HTML-Anweisung')
         retry_promptset = copy.deepcopy(self.prompt)  # deepcopy: Promptset.__getstate__ returns the live __dict__
         retry_promptset.postPrompt = (self.prompt.postPrompt or '') + STRICT_TABLE_INSTRUCTION
-        retried = await llm.request_async(self._inputtext_safe(chunkitem.content), retry_promptset, max_token_budget)
+        retried = await llm.request_async(chunkitem.content, retry_promptset, max_token_budget)
         if retried and contains_table_markup(retried):
             log.warning(f'chunk {chunkitem.chunk_id}: Wiederholung lieferte eine HTML-Tabelle')
             self._check_row_loss(chunkitem, retried)
@@ -148,15 +148,15 @@ class Processor:
                         headingwordcount = chunkitem.content.count(' ') + 1  # minimum 1 Word
                         maxtokenheading = headingwordcount * 4  # translation of heading is max. 3x wordcount
                         nextcontent = await llm.request_async(
-                            self._inputtext_safe(chunkitem.content),
+                            chunkitem.content,
                             self.prompt,
                             maxtokenheading
                         )
                     elif chunkitem.chunktype == 'heading':
-                        nextcontent = self._inputtext_safe(chunkitem.content)
+                        nextcontent = chunkitem.content
                     else:
                         nextcontent = await llm.request_async(
-                            self._inputtext_safe(chunkitem.content),
+                            chunkitem.content,
                             self.prompt
                         )
                     
@@ -228,10 +228,6 @@ class Processor:
         """Synchronous wrapper for async processing"""
         asyncio.run(self._do_async_impl(start_at_chunkID, stop_at_chunkID))
     
-    def _inputtext_safe(self,inputtext: str) -> str:
-        inputtext_safe = inputtext.replace("<|", "< |").replace("|>", "| >") # prevents interpretation of 
-        # <|im_start|>user and <|im_end|>, tags
-        return inputtext_safe
 
 
 class ProcessorMultiSource(Processor): # pylint: disable=unused-variable
@@ -311,7 +307,7 @@ class ProcessorMultiSource(Processor): # pylint: disable=unused-variable
                     
                     promptcontent = '##SOURCE:\n' + chunkitem0.content + '##SAMPLE A:\n' + chunkitem1.content + '\n##SAMPLE B:\n' + chunkitem2.content + '\n'
                     
-                    nextcontent = await llm.request_async(self._inputtext_safe(promptcontent), self.prompt)
+                    nextcontent = await llm.request_async(promptcontent, self.prompt)
                     
                     if nextcontent:
                         nextcontent = await self._finalize_answer(llm, chunkitem, nextcontent, self.prompt.maxNewToken)
